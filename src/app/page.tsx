@@ -264,7 +264,7 @@ export default function Home() {
       <footer className="border-t border-line bg-coal/60">
         <div className="mx-auto flex max-w-7xl flex-col items-center gap-6 px-5 pb-28 pt-14 text-center sm:px-8 sm:pb-14">
           <Image src="/emblem.png" alt="" width={922} height={559} className="h-16 w-auto" />
-          <Image src="/wordmark.png" alt={site.name} width={1019} height={247} className="h-14 w-auto max-w-full sm:h-16" />
+          <Image src="/logo-wordmark.png" alt={site.name} width={1019} height={247} className="h-14 w-auto max-w-full sm:h-16" />
           <p className="text-sm text-mute">© {site.name}</p>
         </div>
       </footer>
