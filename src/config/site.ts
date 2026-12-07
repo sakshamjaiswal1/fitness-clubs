@@ -1,11 +1,11 @@
 export const site = {
   name: "All Fitness Health Club",
   shortName: "All Fitness",
-  whatsapp: "917409571001",
-  phoneDisplay: "+91 74095 71001",
+  whatsapp: "919355771777",
+  phoneDisplay: "+91 93557 71777",
   email: "hello@allfitnessclub.in",
-  address: ["1st Floor, Shree Complex", "Main Market Road", "New Delhi 110001"],
-  mapsQuery: "Main Market Road New Delhi",
+  address: ["Shaktifarm", "Udham Singh Nagar, Uttarakhand", "PIN 263151"],
+  mapsQuery: "Shaktifarm Uttarakhand 263151",
   hours: [
     { days: "Mon – Sat", time: "5:30 AM – 10:30 PM" },
     { days: "Sunday", time: "7:00 AM – 12:00 PM" },
