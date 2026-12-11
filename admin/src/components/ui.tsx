@@ -1,0 +1,267 @@
+import * as RDialog from '@radix-ui/react-dialog'
+import { X, Loader2 } from 'lucide-react'
+import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { cn } from '@/lib/utils'
+import { initials } from '@/lib/format'
+import type { FeeStatus, Gender, MemberStatus } from '@/lib/types'
+
+/* ---------- Button ---------- */
+
+type Variant = 'primary' | 'ghost' | 'outline' | 'danger' | 'subtle'
+type Size = 'sm' | 'md' | 'lg' | 'icon'
+
+const variants: Record<Variant, string> = {
+  primary:
+    'bg-gradient-to-b from-[#e02a46] to-blood-deep text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_6px_18px_-6px_rgb(208_36_63/0.7)] hover:brightness-110 active:brightness-95',
+  ghost: 'text-silver hover:bg-white/5 hover:text-white',
+  outline: 'border border-line bg-steel/60 text-silver hover:border-[#3c434b] hover:bg-iron hover:text-white',
+  danger: 'border border-blood/40 bg-blood/10 text-ember hover:bg-blood/20',
+  subtle: 'bg-iron text-silver hover:bg-[#2e343b] hover:text-white',
+}
+const sizes: Record<Size, string> = {
+  sm: 'h-9 px-3 text-[13px] gap-1.5 rounded-[10px]',
+  md: 'h-10 px-4 text-sm gap-2 rounded-xl',
+  lg: 'h-12 px-5 text-[15px] gap-2 rounded-xl',
+  icon: 'h-10 w-10 rounded-xl justify-center',
+}
+
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant
+  size?: Size
+  loading?: boolean
+}
+
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ variant = 'primary', size = 'md', loading, className, children, disabled, ...rest }, ref) => (
+    <button
+      ref={ref}
+      disabled={disabled || loading}
+      className={cn(
+        'inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-[filter,background-color,border-color,color] duration-150 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blood disabled:cursor-not-allowed disabled:opacity-50',
+        variants[variant],
+        sizes[size],
+        className,
+      )}
+      {...rest}
+    >
+      {loading ? <Loader2 className="size-4 animate-spin" /> : null}
+      {children}
+    </button>
+  ),
+)
+Button.displayName = 'Button'
+
+/* ---------- Inputs ---------- */
+
+const fieldBase =
+  'w-full min-w-0 rounded-xl border border-line bg-ink/70 px-3.5 text-[14px] text-white placeholder:text-dim transition-colors outline-none hover:border-[#3a4047] focus:border-blood/70 focus:bg-ink focus:ring-4 focus:ring-blood/10 disabled:opacity-60'
+
+export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...rest }, ref) => (
+  <input ref={ref} className={cn(fieldBase, 'h-11', className)} {...rest} />
+))
+Input.displayName = 'Input'
+
+export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...rest }, ref) => (
+  <textarea ref={ref} className={cn(fieldBase, 'min-h-20 resize-y py-2.5', className)} {...rest} />
+))
+Textarea.displayName = 'Textarea'
+
+export const NativeSelect = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(({ className, children, ...rest }, ref) => (
+  <select
+    ref={ref}
+    className={cn(
+      fieldBase,
+      "h-11 cursor-pointer appearance-none bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238d949d' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")] bg-[position:right_14px_center] bg-no-repeat pr-9",
+      className,
+    )}
+    {...rest}
+  >
+    {children}
+  </select>
+))
+NativeSelect.displayName = 'NativeSelect'
+
+export function Field({ label, error, children, className }: { label: string; error?: string; children: ReactNode; className?: string }) {
+  return (
+    <label className={cn('flex min-w-0 flex-col gap-1.5', className)}>
+      <span className="label-caps">{label}</span>
+      {children}
+      {error ? <span className="text-xs text-ember">{error}</span> : null}
+    </label>
+  )
+}
+
+/* ---------- Segmented ---------- */
+
+export function Segmented<T extends string | number>({
+  value,
+  onChange,
+  options,
+  className,
+  size = 'md',
+}: {
+  value: T
+  onChange: (v: T) => void
+  options: { value: T; label: ReactNode }[]
+  className?: string
+  size?: 'sm' | 'md'
+}) {
+  return (
+    <div role="radiogroup" className={cn('flex min-w-0 gap-1 rounded-xl border border-line bg-ink/70 p-1', className)}>
+      {options.map((o) => {
+        const active = o.value === value
+        return (
+          <button
+            key={String(o.value)}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => onChange(o.value)}
+            className={cn(
+              'flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap transition-colors',
+              size === 'sm' ? 'h-8 text-[12px]' : 'h-9 text-[13px]',
+              active ? 'bg-iron text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_0_0_1px_rgb(208_36_63/0.55)]' : 'text-mute hover:text-silver',
+            )}
+          >
+            {o.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ---------- Dialog ---------- */
+
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  kicker,
+  children,
+  footer,
+  width = 'max-w-lg',
+}: {
+  open: boolean
+  onOpenChange: (o: boolean) => void
+  title: string
+  kicker?: string
+  children: ReactNode
+  footer?: ReactNode
+  width?: string
+}) {
+  return (
+    <RDialog.Root open={open} onOpenChange={onOpenChange}>
+      <RDialog.Portal>
+        <RDialog.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-[3px] data-[state=open]:animate-[rise_.2s_ease-out]" />
+        <RDialog.Content
+          aria-describedby={undefined}
+          className={cn(
+            'panel grain fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden border-line shadow-[0_40px_80px_-20px_rgb(0_0_0/0.8)] outline-none',
+            width,
+          )}
+        >
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line-soft px-5 pt-4 pb-3.5">
+            <div className="min-w-0">
+              {kicker ? <div className="label-caps truncate !text-blood">{kicker}</div> : null}
+              <RDialog.Title className="truncate font-display text-xl font-semibold tracking-wide text-white uppercase">{title}</RDialog.Title>
+            </div>
+            <RDialog.Close asChild>
+              <button className="-mr-2 grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl text-mute outline-none hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-blood/60" aria-label="Close">
+                <X className="size-5" />
+              </button>
+            </RDialog.Close>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+          {footer ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-ink/40 px-5 py-3">{footer}</div> : null}
+        </RDialog.Content>
+      </RDialog.Portal>
+    </RDialog.Root>
+  )
+}
+
+/* ---------- Plate avatar (a weight plate with initials) ---------- */
+
+const plateTints: Record<Gender, [string, string]> = {
+  male: ['#2a3037', '#3b434c'],
+  female: ['#3a2530', '#5a2f40'],
+  other: ['#26323a', '#2f4450'],
+}
+
+export function PlateAvatar({ name, gender = 'male', size = 40, className }: { name: string; gender?: Gender; size?: number; className?: string }) {
+  const [a, b] = plateTints[gender]
+  return (
+    <div
+      className={cn('relative grid shrink-0 place-items-center rounded-full', className)}
+      style={{
+        width: size,
+        height: size,
+        background: `radial-gradient(circle at 50% 50%, #111 0 ${size * 0.09}px, ${b} ${size * 0.1}px ${size * 0.15}px, ${a} ${size * 0.16}px 100%)`,
+        boxShadow: `inset 0 0 0 ${Math.max(2, size * 0.06)}px #14171b, inset 0 0 0 ${Math.max(3, size * 0.09)}px rgb(255 255 255 / 0.07), 0 1px 0 rgb(255 255 255 / 0.04)`,
+      }}
+    >
+      <span
+        className="font-display leading-none font-semibold tracking-wide text-white/90"
+        style={{ fontSize: Math.max(10, size * 0.34), textShadow: '0 1px 2px rgb(0 0 0 / 0.6)' }}
+      >
+        {initials(name)}
+      </span>
+    </div>
+  )
+}
+
+/* ---------- Status stamps ---------- */
+
+const stampStyles: Record<string, string> = {
+  paid: 'text-lime border-lime/30 bg-lime/[0.07]',
+  due: 'text-amber border-amber/35 bg-amber/[0.07]',
+  overdue: 'text-ember border-ember/40 bg-blood/[0.12]',
+  active: 'text-lime border-lime/30 bg-lime/[0.07]',
+  expiring: 'text-amber border-amber/35 bg-amber/[0.07]',
+  expired: 'text-mute border-line bg-white/[0.03]',
+  new: 'text-sky border-sky/30 bg-sky/[0.07]',
+  archived: 'text-dim border-line bg-transparent',
+  upcoming: 'text-sky border-sky/30 bg-sky/[0.07]',
+}
+
+export function Stamp({ status, children, className }: { status: FeeStatus | MemberStatus | 'upcoming'; children?: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex h-6 shrink-0 items-center gap-1.5 rounded-md border px-2 font-display text-[11px] leading-none font-medium tracking-[0.12em] whitespace-nowrap uppercase',
+        stampStyles[status],
+        className,
+      )}
+    >
+      <span className="size-1.5 rounded-full bg-current" />
+      {children ?? status}
+    </span>
+  )
+}
+
+/* ---------- misc ---------- */
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn('animate-pulse rounded-lg bg-white/[0.04]', className)} />
+}
+
+export function SectionTitle({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) {
+  return (
+    <div className={cn('flex min-w-0 items-center justify-between gap-3', className)}>
+      <h2 className="flex min-w-0 items-center gap-2.5 truncate font-display text-[15px] font-semibold tracking-[0.1em] text-silver uppercase">
+        <span className="h-3.5 w-1 shrink-0 rounded-full bg-blood" />
+        <span className="truncate">{children}</span>
+      </h2>
+      {action}
+    </div>
+  )
+}
+
+export function Empty({ icon, label, className }: { icon: ReactNode; label: string; className?: string }) {
+  return (
+    <div className={cn('flex flex-col items-center justify-center gap-3 py-10 text-center text-mute', className)}>
+      <div className="knurl grid size-14 place-items-center rounded-2xl border border-line-soft bg-steel text-dim">{icon}</div>
+      <div className="text-sm">{label}</div>
+    </div>
+  )
+}

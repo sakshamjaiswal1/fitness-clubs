@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# generated admin build
+/public/admin
+/admin/node_modules
+/admin/dist

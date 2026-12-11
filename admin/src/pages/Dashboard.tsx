@@ -1,0 +1,333 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { format, parseISO } from 'date-fns'
+import { AlarmClock, ArrowDownRight, ArrowUpRight, DoorOpen, Hourglass, Printer, Receipt, UserPlus } from 'lucide-react'
+import { PageHeader } from '@/components/AppShell'
+import { Button, Empty, PlateAvatar, SectionTitle, Skeleton } from '@/components/ui'
+import { CollectionsChart, SERIES, VisitsChart } from '@/components/charts'
+import { MemberDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
+import { useDailyVisits, useDues, useMembers, useMonthlyCollections, useRecentPayments, useTodayAttendance, type DueRow } from '@/lib/queries'
+import { daysBetween, fmtDate, inr, todayISO } from '@/lib/format'
+import { cn } from '@/lib/utils'
+
+function Kpi({
+  label,
+  value,
+  foot,
+  accent,
+  icon,
+  delay = 0,
+}: {
+  label: string
+  value: ReactNode
+  foot: ReactNode
+  accent?: 'blood' | 'lime'
+  icon: ReactNode
+  delay?: number
+}) {
+  return (
+    <div className="panel panel-hairline grain flex min-w-0 animate-rise flex-col overflow-hidden p-4 sm:p-5" style={{ animationDelay: `${delay}ms` }}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="label-caps truncate">{label}</span>
+        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', accent === 'blood' ? 'bg-blood/15 text-ember' : accent === 'lime' ? 'bg-lime/10 text-lime' : 'bg-white/[0.04] text-mute')}>
+          {icon}
+        </span>
+      </div>
+      <div className="num mt-3 truncate font-display text-[34px] leading-none font-semibold tracking-tight text-white sm:text-[40px]">{value}</div>
+      <div className="mt-2.5 truncate text-[12.5px] text-mute">{foot}</div>
+      {accent === 'blood' && <div className="pointer-events-none absolute -right-10 -bottom-10 size-32 rounded-full bg-blood/15 blur-2xl" />}
+    </div>
+  )
+}
+
+function Row({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="flex min-h-14 min-w-0 items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-white/[0.03]">
+      {children}
+    </Link>
+  )
+}
+
+export default function Dashboard() {
+  const members = useMembers()
+  const today = useTodayAttendance()
+  const dues = useDues()
+  const visits = useDailyVisits(30)
+  const collections = useMonthlyCollections(6)
+  const payments = useRecentPayments(7)
+
+  const [newOpen, setNewOpen] = useState(false)
+  const navigate = useNavigate()
+  const [payFor, setPayFor] = useState<DueRow | null>(null)
+
+  const t = todayISO()
+  const monthKey = t.slice(0, 7) + '-01'
+
+  const stats = useMemo(() => {
+    const list = (members.data ?? []).filter((m) => !m.archived)
+    const active = list.filter((m) => m.status === 'active' || m.status === 'expiring').length
+    const joined = list.filter((m) => m.joined_on.slice(0, 7) === t.slice(0, 7)).length
+    const expiring = list
+      .filter((m) => m.status === 'expiring' || (m.status === 'expired' && (m.days_left ?? -99) >= -7))
+      .sort((a, b) => (a.days_left ?? 0) - (b.days_left ?? 0))
+    const byStatus = {
+      active: list.filter((m) => m.status === 'active').length,
+      expiring: list.filter((m) => m.status === 'expiring').length,
+      expired: list.filter((m) => m.status === 'expired').length,
+      new: list.filter((m) => m.status === 'new').length,
+    }
+    const live = list.filter((m) => m.status === 'active' || m.status === 'expiring')
+    const plans = {
+      complete: live.filter((m) => m.plan_id === 'complete').length,
+      strength: live.filter((m) => m.plan_id === 'strength').length,
+    }
+    return { total: list.length, active, joined, expiring, byStatus, plans }
+  }, [members.data, t])
+
+  const overdue = (dues.data ?? []).filter((d) => d.fee_status === 'overdue' && !d.members.archived)
+  const overdueSum = overdue.reduce((s, d) => s + d.balance, 0)
+  const thisMonth = collections.data?.find((c) => c.month === monthKey)?.total ?? 0
+  const lastKey = format(new Date(parseISO(t).getFullYear(), parseISO(t).getMonth() - 1, 1), 'yyyy-MM-dd')
+  const lastMonth = collections.data?.find((c) => c.month === lastKey)?.total ?? 0
+  const dayOfMonth = parseISO(t).getDate()
+  const pace = lastMonth ? Math.round((thisMonth / lastMonth) * 100) : null
+  const onFloor = today.data?.filter((a) => !a.check_out).length ?? 0
+  const todayCount = today.data?.length ?? 0
+
+  const loading = members.isLoading || dues.isLoading
+
+  return (
+    <>
+      <PageHeader
+        kicker={format(parseISO(t), 'EEEE · d MMMM')}
+        title="Dashboard"
+        actions={
+          <>
+            <Link to="/check-in">
+              <Button variant="outline">
+                <DoorOpen className="size-4" />
+                Check-in
+              </Button>
+            </Link>
+            <Button onClick={() => setNewOpen(true)}>
+              <UserPlus className="size-4" />
+              New member
+            </Button>
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+        {loading ? (
+          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[136px] rounded-[18px]" />)
+        ) : (
+          <>
+            <Kpi
+              label="Active members"
+              value={stats.active}
+              foot={<><span className="text-lime">+{stats.joined}</span> joined in {format(parseISO(t), 'MMM')}</>}
+              icon={<UserPlus className="size-4" />}
+            />
+            <Kpi
+              label="On the floor"
+              value={
+                <span className="flex items-center gap-3">
+                  {onFloor}
+                  {onFloor > 0 && <span className="size-2.5 animate-pulse-dot rounded-full bg-lime" />}
+                </span>
+              }
+              foot={`${todayCount} check-in${todayCount === 1 ? '' : 's'} today`}
+              accent="lime"
+              icon={<DoorOpen className="size-4" />}
+              delay={60}
+            />
+            <Kpi
+              label={`Collected · ${format(parseISO(t), 'MMM')}`}
+              value={inr(thisMonth)}
+              foot={
+                pace === null ? (
+                  `Day ${dayOfMonth}`
+                ) : (
+                  <span className="inline-flex items-center gap-1">
+                    {pace >= 100 ? <ArrowUpRight className="size-3.5 text-lime" /> : <ArrowDownRight className="size-3.5 text-amber" />}
+                    {pace}% of {format(parseISO(lastKey), 'MMM')}
+                  </span>
+                )
+              }
+              icon={<Receipt className="size-4" />}
+              delay={120}
+            />
+            <Kpi
+              label="Overdue fees"
+              value={inr(overdueSum)}
+              foot={`${overdue.length} unpaid ${overdue.length === 1 ? 'bill' : 'bills'}`}
+              accent="blood"
+              icon={<AlarmClock className="size-4" />}
+              delay={180}
+            />
+          </>
+        )}
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <section className="panel min-w-0 p-4 sm:p-5 xl:col-span-2">
+          <SectionTitle
+            action={
+              <div className="flex items-center gap-3 text-[12px] text-mute">
+                <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{ background: SERIES.cash }} />Cash</span>
+                <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{ background: SERIES.upi }} />UPI / card</span>
+              </div>
+            }
+          >
+            Collections
+          </SectionTitle>
+          <div className="mt-4 h-[240px]">{collections.data ? <CollectionsChart data={collections.data} /> : <Skeleton className="h-full" />}</div>
+        </section>
+
+        <section className="panel min-w-0 p-4 sm:p-5">
+          <SectionTitle>Members</SectionTitle>
+          <div className="mt-4 flex items-baseline gap-2">
+            <span className="num font-display text-[44px] leading-none font-semibold text-white">{stats.total}</span>
+            <span className="label-caps">on roll</span>
+          </div>
+          <div className="mt-4 flex h-3 w-full gap-[2px] overflow-hidden rounded-full">
+            {(
+              [
+                ['active', 'bg-lime'],
+                ['expiring', 'bg-amber'],
+                ['expired', 'bg-[#4a5058]'],
+                ['new', 'bg-sky'],
+              ] as const
+            ).map(([k, c]) =>
+              stats.byStatus[k] ? <div key={k} className={cn('h-full first:rounded-l-full last:rounded-r-full', c)} style={{ flexGrow: stats.byStatus[k] }} /> : null,
+            )}
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            {(
+              [
+                ['Active', stats.byStatus.active, 'bg-lime'],
+                ['Expiring', stats.byStatus.expiring, 'bg-amber'],
+                ['Expired', stats.byStatus.expired, 'bg-[#4a5058]'],
+                ['No plan', stats.byStatus.new, 'bg-sky'],
+              ] as const
+            ).map(([l, n, c]) => (
+              <div key={l} className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-ink/60 px-3 py-2.5">
+                <span className="flex min-w-0 items-center gap-2 text-[13px] text-mute">
+                  <span className={cn('size-2 shrink-0 rounded-full', c)} />
+                  <span className="truncate">{l}</span>
+                </span>
+                <span className="num font-mono text-[14px] text-white">{n}</span>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 border-t border-line-soft pt-4">
+            <div className="label-caps mb-2.5">Plan split</div>
+            {(
+              [
+                ['Complete', stats.plans.complete],
+                ['Strength', stats.plans.strength],
+              ] as const
+            ).map(([l, n]) => {
+              const pct = stats.active ? Math.round((n / stats.active) * 100) : 0
+              return (
+                <div key={l} className="mb-2 last:mb-0">
+                  <div className="mb-1 flex justify-between text-[12.5px]">
+                    <span className="text-silver">{l}</span>
+                    <span className="num font-mono text-mute">{n} · {pct}%</span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-ink">
+                    <div className="h-full rounded-full bg-gradient-to-r from-blood-deep to-ember" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <section className="panel min-w-0 p-4 sm:p-5 xl:col-span-2">
+          <SectionTitle action={<span className="label-caps">Last 30 days</span>}>Check-ins</SectionTitle>
+          <div className="mt-4 h-[220px]">{visits.data ? <VisitsChart data={visits.data} /> : <Skeleton className="h-full" />}</div>
+        </section>
+
+        <section className="panel flex min-w-0 flex-col p-4 sm:p-5">
+          <SectionTitle action={<span className="num font-mono text-[12px] text-amber">{stats.expiring.length}</span>}>Expiring</SectionTitle>
+          <div className="mt-2 -mx-2 flex max-h-[260px] min-h-0 flex-col overflow-y-auto">
+            {stats.expiring.length === 0 ? (
+              <Empty icon={<Hourglass className="size-5" />} label="Nothing expiring this week" />
+            ) : (
+              stats.expiring.map((m) => (
+                <Row key={m.id} to={`/members/${m.id}`}>
+                  <PlateAvatar name={m.full_name} gender={m.gender} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] text-white">{m.full_name}</div>
+                    <div className="truncate text-[12px] text-mute">{m.plan_name} · {fmtDate(m.end_date, 'd MMM')}</div>
+                  </div>
+                  <span className={cn('num shrink-0 font-mono text-[12px]', (m.days_left ?? 0) <= 0 ? 'text-ember' : 'text-amber')}>
+                    {(m.days_left ?? 0) <= 0 ? `${Math.abs(m.days_left ?? 0)}d ago` : `${m.days_left}d`}
+                  </span>
+                </Row>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <section className="panel flex min-w-0 flex-col p-4 sm:p-5">
+          <SectionTitle action={<Link to="/fees" className="-my-2 -mr-2 inline-flex h-10 items-center rounded-lg px-2 text-[12.5px] text-mute hover:text-white">View all</Link>}>Overdue</SectionTitle>
+          <div className="mt-2 -mx-2 flex flex-col">
+            {overdue.length === 0 ? (
+              <Empty icon={<AlarmClock className="size-5" />} label="No overdue fees" />
+            ) : (
+              overdue
+                .slice()
+                .sort((a, b) => a.due_date.localeCompare(b.due_date))
+                .slice(0, 6)
+                .map((d) => (
+                  <div key={d.id} className="flex min-h-14 min-w-0 items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.03]">
+                    <Link to={`/members/${d.members.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                      <PlateAvatar name={d.members.full_name} gender={d.members.gender} size={36} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] text-white">{d.members.full_name}</div>
+                        <div className="truncate text-[12px] text-mute">{daysBetween(d.due_date, t)}d late<span className="hidden sm:inline"> · {d.plan_name}</span></div>
+                      </div>
+                    </Link>
+                    <span className="num shrink-0 font-mono text-[14px] text-ember">{inr(d.balance)}</span>
+                    <Button size="sm" variant="subtle" onClick={() => setPayFor(d)}>Collect</Button>
+                  </div>
+                ))
+            )}
+          </div>
+        </section>
+
+        <section className="panel flex min-w-0 flex-col p-4 sm:p-5">
+          <SectionTitle>Recent payments</SectionTitle>
+          <div className="mt-2 -mx-2 flex flex-col">
+            {(payments.data ?? []).map((p) => (
+              <div key={p.id} className="flex min-h-14 min-w-0 items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.03]">
+                <Link to={`/members/${p.members.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                  <PlateAvatar name={p.members.full_name} gender={p.members.gender} size={36} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] text-white">{p.members.full_name}</div>
+                    <div className="truncate text-[12px] text-mute">
+                      #{p.receipt_no} · {fmtDate(p.paid_on, 'd MMM')} · {p.method.toUpperCase()}
+                    </div>
+                  </div>
+                </Link>
+                <span className="num shrink-0 font-mono text-[14px] text-lime">{inr(p.amount)}</span>
+                <Button size="icon" variant="ghost" onClick={() => openReceipt(p.receipt_no)} aria-label="Print receipt">
+                  <Printer className="size-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <MemberDialog open={newOpen} onOpenChange={setNewOpen} onSaved={(m, isNew) => isNew && navigate(`/members/${m.id}?start=1`)} />
+      <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={payFor?.members.full_name ?? ''} membership={payFor} />
+    </>
+  )
+}

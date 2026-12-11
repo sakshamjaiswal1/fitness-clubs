@@ -1,0 +1,165 @@
+import * as RDialog from '@radix-ui/react-dialog'
+import { LayoutGrid, LogOut, Menu, Settings, Users, X, IndianRupee, DoorOpen } from 'lucide-react'
+import { useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { supabase } from '@/lib/supabase'
+import { useDues, useTodayAttendance } from '@/lib/queries'
+import { cn } from '@/lib/utils'
+
+const nav = [
+  { to: '/', label: 'Dashboard', icon: LayoutGrid, end: true },
+  { to: '/members', label: 'Members', icon: Users },
+  { to: '/fees', label: 'Fees', icon: IndianRupee, badge: 'overdue' as const },
+  { to: '/check-in', label: 'Check-in', icon: DoorOpen, badge: 'floor' as const },
+  { to: '/settings', label: 'Settings', icon: Settings },
+]
+
+function Wordmark({ compact }: { compact?: boolean }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <img src="/emblem.png" alt="" className={cn('w-auto shrink-0', compact ? 'h-7' : 'h-8')} />
+      <div className="min-w-0 leading-none">
+        <div className={cn('truncate font-display font-bold tracking-wide text-chrome uppercase', compact ? 'text-lg' : 'text-xl')}>All Fitness</div>
+        {!compact && <div className="mt-1 font-display text-[10px] tracking-[0.32em] text-blood uppercase">Admin</div>}
+      </div>
+    </div>
+  )
+}
+
+function NavItems({ onNavigate }: { onNavigate?: () => void }) {
+  const { data: dues } = useDues()
+  const { data: today } = useTodayAttendance()
+  const overdue = dues?.filter((d) => d.fee_status === 'overdue' && !d.members.archived).length ?? 0
+  const floor = today?.filter((a) => !a.check_out).length ?? 0
+
+  return (
+    <nav className="flex flex-col gap-1">
+      {nav.map(({ to, label, icon: Icon, end, badge }) => {
+        const count = badge === 'overdue' ? overdue : badge === 'floor' ? floor : 0
+        return (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            onClick={onNavigate}
+            className={({ isActive }) =>
+              cn(
+                'group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14px] font-medium transition-colors',
+                isActive ? 'bg-gradient-to-r from-blood/[0.16] to-transparent text-white' : 'text-mute hover:bg-white/[0.035] hover:text-silver',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                <span
+                  className={cn(
+                    'absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r-full transition-all',
+                    isActive ? 'bg-blood shadow-[0_0_12px_rgb(208_36_63/0.9)]' : 'bg-transparent',
+                  )}
+                />
+                <Icon className={cn('size-[18px] shrink-0', isActive ? 'text-blood' : 'text-dim group-hover:text-mute')} />
+                <span className="flex-1 truncate">{label}</span>
+                {count > 0 && (
+                  <span
+                    className={cn(
+                      'num grid h-5 min-w-5 place-items-center rounded-md px-1.5 font-mono text-[11px]',
+                      badge === 'overdue' ? 'bg-blood/20 text-ember' : 'bg-lime/15 text-lime',
+                    )}
+                  >
+                    {count}
+                  </span>
+                )}
+              </>
+            )}
+          </NavLink>
+        )
+      })}
+    </nav>
+  )
+}
+
+function SignOut() {
+  return (
+    <button
+      onClick={() => supabase.auth.signOut()}
+      className="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-[14px] font-medium text-mute transition-colors hover:bg-white/[0.035] hover:text-silver"
+    >
+      <LogOut className="size-[18px] text-dim" />
+      Sign out
+    </button>
+  )
+}
+
+export default function AppShell() {
+  const [open, setOpen] = useState(false)
+  const { pathname } = useLocation()
+
+  return (
+    <div className="flex h-full">
+      {/* desktop rail */}
+      <aside className="grain knurl hidden w-[248px] shrink-0 flex-col border-r border-line-soft bg-coal lg:flex">
+        <div className="flex h-[72px] items-center px-5">
+          <Wordmark />
+        </div>
+        <div className="mx-5 h-px bg-gradient-to-r from-line via-line to-transparent" />
+        <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto p-3">
+          <NavItems />
+          <SignOut />
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* mobile bar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line-soft bg-coal/90 px-3 backdrop-blur lg:hidden">
+          <Wordmark compact />
+          <RDialog.Root open={open} onOpenChange={setOpen}>
+            <RDialog.Trigger asChild>
+              <button className="grid size-10 cursor-pointer place-items-center rounded-xl text-silver hover:bg-white/5" aria-label="Menu">
+                <Menu className="size-5" />
+              </button>
+            </RDialog.Trigger>
+            <RDialog.Portal>
+              <RDialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
+              <RDialog.Content
+                aria-describedby={undefined}
+                className="grain knurl fixed inset-y-0 left-0 z-50 flex w-[min(280px,86vw)] flex-col border-r border-line bg-coal outline-none"
+              >
+                <RDialog.Title className="sr-only">Menu</RDialog.Title>
+                <div className="flex h-14 shrink-0 items-center justify-between px-3">
+                  <Wordmark compact />
+                  <RDialog.Close asChild>
+                    <button className="grid size-10 cursor-pointer place-items-center rounded-xl text-mute hover:bg-white/5" aria-label="Close">
+                      <X className="size-5" />
+                    </button>
+                  </RDialog.Close>
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto p-3">
+                  <NavItems onNavigate={() => setOpen(false)} />
+                  <SignOut />
+                </div>
+              </RDialog.Content>
+            </RDialog.Portal>
+          </RDialog.Root>
+        </header>
+
+        <main key={pathname} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[1400px] px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-7">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    </div>
+  )
+}
+
+export function PageHeader({ kicker, title, actions }: { kicker: string; title: string; actions?: React.ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-6">
+      <div className="min-w-0">
+        <div className="label-caps !text-blood">{kicker}</div>
+        <h1 className="mt-1 truncate font-display text-[28px] leading-none font-bold tracking-wide text-chrome uppercase sm:text-[34px]">{title}</h1>
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  )
+}

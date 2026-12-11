@@ -1,0 +1,53 @@
+import { addMonths, differenceInCalendarDays, format, parseISO } from 'date-fns'
+
+const TZ = 'Asia/Kolkata'
+
+export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
+export const inrCompact = (n: number) =>
+  n >= 100000 ? `₹${(n / 100000).toFixed(n >= 1000000 ? 0 : 1)}L` : n >= 1000 ? `₹${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : inr(n)
+
+/** Today's date in IST as YYYY-MM-DD */
+export const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date())
+
+/** Start of the IST day as an ISO timestamp */
+export const istDayStart = (day = todayISO()) => `${day}T00:00:00+05:30`
+
+export const istDateOf = (ts: string) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date(ts))
+
+export const fmtDate = (d: string | null | undefined, pattern = 'd MMM yyyy') => (d ? format(parseISO(d), pattern) : '—')
+
+export const fmtTime = (ts: string | null | undefined) =>
+  ts ? new Intl.DateTimeFormat('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(ts)) : '—'
+
+export const fmtDateTime = (ts: string) =>
+  new Intl.DateTimeFormat('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(ts))
+
+export const addMonthsISO = (d: string, m: number) => format(addMonths(parseISO(d), m), 'yyyy-MM-dd')
+export const addDaysISO = (d: string, n: number) => {
+  const x = parseISO(d)
+  x.setDate(x.getDate() + n)
+  return format(x, 'yyyy-MM-dd')
+}
+export const daysBetween = (a: string, b: string) => differenceInCalendarDays(parseISO(b), parseISO(a))
+
+export const memberCode = (n: number) => `AF-${String(n).padStart(4, '0')}`
+
+export const initials = (name: string) =>
+  name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('')
+
+export const durationLabel = (m: number) => (m === 1 ? '1 month' : `${m} months`)
+
+export const relativeDays = (ts: string | null) => {
+  if (!ts) return 'Never'
+  const d = daysBetween(istDateOf(ts), todayISO())
+  if (d <= 0) return 'Today'
+  if (d === 1) return 'Yesterday'
+  if (d < 30) return `${d}d ago`
+  return fmtDate(istDateOf(ts), 'd MMM')
+}
+
+export const elapsed = (ts: string, now = Date.now()) => {
+  const mins = Math.max(0, Math.floor((now - new Date(ts).getTime()) / 60000))
+  const h = Math.floor(mins / 60)
+  return h ? `${h}h ${String(mins % 60).padStart(2, '0')}m` : `${mins}m`
+}

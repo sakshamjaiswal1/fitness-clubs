@@ -4,9 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "npm run build:admin && next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "build:admin": "npm --prefix admin install --no-audit --no-fund && npm --prefix admin run build",
+    "dev:admin": "npm --prefix admin run dev"
   },
   "dependencies": {
     "framer-motion": "^15.0.1",
