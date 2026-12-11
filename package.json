@@ -7,7 +7,7 @@
     "build": "npm run build:admin && next build",
     "start": "next start",
     "lint": "eslint",
-    "build:admin": "npm --prefix admin install --no-audit --no-fund && npm --prefix admin run build",
+    "build:admin": "npm --prefix admin install --include=dev --no-audit --no-fund && npm --prefix admin run build",
     "dev:admin": "npm --prefix admin run dev"
   },
   "dependencies": {
