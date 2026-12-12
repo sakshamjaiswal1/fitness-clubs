@@ -21,10 +21,33 @@ const unwrap = <T,>(res: { data: T | null; error: { message: string } | null }):
 
 /* ---------- reads ---------- */
 
+const UPI_STORAGE_KEY = 'af_upi_id'
+
+const readLocalUpi = () => {
+  try {
+    return localStorage.getItem(UPI_STORAGE_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+const writeLocalUpi = (upi: string) => {
+  try {
+    if (upi) localStorage.setItem(UPI_STORAGE_KEY, upi)
+    else localStorage.removeItem(UPI_STORAGE_KEY)
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export const useSettings = () =>
   useQuery({
     queryKey: ['settings'],
-    queryFn: async () => unwrap<Settings>(await supabase.from('settings').select('*').eq('id', 1).single()),
+    queryFn: async () => {
+      const data = unwrap<Settings>(await supabase.from('settings').select('*').eq('id', 1).single())
+      const hasDbUpi = Object.prototype.hasOwnProperty.call(data, 'upi_id')
+      return { ...data, upi_id: hasDbUpi ? (data.upi_id ?? '') : readLocalUpi() }
+    },
     staleTime: 5 * 60_000,
   })
 
@@ -210,6 +233,14 @@ export const useArchiveMember = () => {
   })
 }
 
+export const useDeleteMember = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('members').delete().eq('id', id)),
+    onSuccess: invalidate,
+  })
+}
+
 export interface MembershipInput {
   member_id: string
   plan_id: string
@@ -286,8 +317,17 @@ export const useCheckOut = () => {
 export const useSaveSettings = () => {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (values: Partial<Settings>) =>
-      unwrap(await supabase.from('settings').update({ ...values, updated_at: new Date().toISOString() }).eq('id', 1)),
+    mutationFn: async (values: Partial<Settings>) => {
+      if (values.upi_id !== undefined) writeLocalUpi(values.upi_id)
+      const payload = { ...values, updated_at: new Date().toISOString() }
+      const res = await supabase.from('settings').update(payload).eq('id', 1)
+      if (res.error && values.upi_id !== undefined && res.error.message.toLowerCase().includes('upi_id')) {
+        const rest = { ...payload }
+        delete rest.upi_id
+        return unwrap(await supabase.from('settings').update(rest).eq('id', 1))
+      }
+      return unwrap(res)
+    },
     onSuccess: invalidate,
   })
 }

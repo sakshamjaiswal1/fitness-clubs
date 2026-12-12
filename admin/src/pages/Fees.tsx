@@ -5,7 +5,9 @@ import { CheckCheck, Printer, Receipt, Search, Wallet } from 'lucide-react'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Empty, Input, PlateAvatar, Skeleton, Stamp } from '@/components/ui'
 import { openReceipt, PaymentDialog } from '@/components/dialogs'
-import { useDues, useMonthlyCollections, useRecentPayments, type DueRow } from '@/lib/queries'
+import { MessageButtons } from '@/components/MessageButtons'
+import { feeReminderText } from '@/lib/messaging'
+import { useDues, useMonthlyCollections, useRecentPayments, useSettings, type DueRow } from '@/lib/queries'
 import { daysBetween, durationLabel, fmtDate, inr, memberCode, todayISO } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -30,6 +32,7 @@ export default function Fees() {
   const dues = useDues()
   const payments = useRecentPayments(60)
   const collections = useMonthlyCollections(1)
+  const settings = useSettings()
   const [params, setParams] = useSearchParams()
   const tab = (params.get('t') as Tab) || 'overdue'
   const [q, setQ] = useState('')
@@ -140,10 +143,26 @@ export default function Fees() {
                     </div>
                   </Link>
 
-                  <Button size="sm" onClick={() => setPayFor(d)} className="md:order-last">
-                    <Wallet className="size-3.5" />
-                    Collect
-                  </Button>
+                  <div className="flex items-center gap-1.5 md:order-last">
+                    <MessageButtons
+                      phone={d.members.phone}
+                      context="fee reminder"
+                      text={feeReminderText({
+                        memberName: d.members.full_name,
+                        planName: d.plan_name,
+                        months: d.months,
+                        balance: d.balance,
+                        dueDate: d.due_date,
+                        feeStatus: d.fee_status,
+                        gymName: settings.data?.gym_name,
+                        upiId: settings.data?.upi_id,
+                      })}
+                    />
+                    <Button size="sm" onClick={() => setPayFor(d)}>
+                      <Wallet className="size-3.5" />
+                      Collect
+                    </Button>
+                  </div>
 
                   <div className="min-w-0 pl-[52px] md:pl-0">
                     <div className="truncate text-[13px] text-silver">
@@ -172,7 +191,13 @@ export default function Fees() {
         )}
       </div>
 
-      <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={payFor?.members.full_name ?? ''} membership={payFor} />
+      <PaymentDialog
+        open={!!payFor}
+        onOpenChange={(o) => !o && setPayFor(null)}
+        memberName={payFor?.members.full_name ?? ''}
+        memberPhone={payFor?.members.phone}
+        membership={payFor}
+      />
     </>
   )
 }

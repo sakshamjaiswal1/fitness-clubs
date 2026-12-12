@@ -4,7 +4,7 @@ import { supabase } from '@/lib/supabase'
 import { Button, Field, Input } from '@/components/ui'
 
 export default function Login() {
-  const [email, setEmail] = useState('admin@example.com')
+  const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [error, setError] = useState('')
@@ -33,7 +33,7 @@ export default function Login() {
 
         <form onSubmit={submit} className="panel panel-hairline flex flex-col gap-4 p-5 shadow-[0_30px_60px_-30px_rgb(0_0_0/0.9)] sm:p-6">
           <Field label="Email">
-            <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+            <Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
           </Field>
           <Field label="Password">
             <div className="relative">
@@ -44,7 +44,6 @@ export default function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 className="pr-12"
                 required
-                autoFocus
               />
               <button
                 type="button"

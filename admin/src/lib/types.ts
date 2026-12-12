@@ -11,6 +11,7 @@ export interface Settings {
   address: string
   admission_fee: number
   close_time: string
+  upi_id?: string
 }
 
 export interface Plan {

@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Banknote, CreditCard, Printer, Smartphone, Wallet } from 'lucide-react'
 import { Button, Dialog, Field, Input, Segmented, Textarea } from './ui'
+import { MessageButtons } from './MessageButtons'
+import { feeReminderText } from '@/lib/messaging'
 import {
   useCreateMembership,
   usePlans,
@@ -348,13 +350,16 @@ export function PaymentDialog({
   open,
   onOpenChange,
   memberName,
+  memberPhone,
   membership,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   memberName: string
+  memberPhone?: string
   membership: MembershipStatus | null
 }) {
+  const { data: settings } = useSettings()
   const record = useRecordPayment()
   const [amount, setAmount] = useState('')
   const [date, setDate] = useState(todayISO())
@@ -428,6 +433,26 @@ export function PaymentDialog({
           <div className="truncate text-[13px] text-mute">
             {membership.plan_name} · {durationLabel(membership.months)} · {fmtDate(membership.start_date, 'd MMM')} – {fmtDate(membership.end_date)}
           </div>
+          {memberPhone && membership.balance > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-soft bg-ink/60 px-3.5 py-2.5">
+              <span className="label-caps">Send reminder</span>
+              <MessageButtons
+                variant="labeled"
+                phone={memberPhone}
+                context="fee reminder"
+                text={feeReminderText({
+                  memberName,
+                  planName: membership.plan_name,
+                  months: membership.months,
+                  balance: membership.balance,
+                  dueDate: membership.due_date,
+                  feeStatus: membership.fee_status,
+                  gymName: settings?.gym_name,
+                  upiId: settings?.upi_id,
+                })}
+              />
+            </div>
+          )}
           <Field label="Amount ₹">
             <Input inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} className="num font-mono text-lg" />
           </Field>

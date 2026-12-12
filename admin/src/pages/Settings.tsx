@@ -11,32 +11,38 @@ function PlanRow({ plan }: { plan: Plan }) {
   const save = useSavePlan()
   const [price, setPrice] = useState(String(plan.monthly_price))
   const [active, setActive] = useState(plan.active)
-  const dirty = Number(price) !== plan.monthly_price || active !== plan.active
+  const numericPrice = Number(price) || 0
+  const dirty = numericPrice !== plan.monthly_price || active !== plan.active
 
   return (
-    <div className="knurl flex flex-col gap-4 rounded-2xl border border-line-soft bg-ink/60 p-4 sm:flex-row sm:items-end">
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-display text-[20px] font-semibold tracking-wide text-white uppercase">{plan.name}</div>
-        <div className="truncate text-[12.5px] text-mute">{plan.tag}</div>
-        <div className="num mt-2 font-mono text-[12px] text-dim">
-          3 mo {inr(plan.monthly_price * 3)} · 6 mo {inr(plan.monthly_price * 6)}
+    <div className="knurl flex flex-col gap-4 rounded-2xl border border-line-soft bg-ink/60 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-display text-[20px] leading-tight font-semibold tracking-wide text-white uppercase">{plan.name}</div>
+          <div className="mt-0.5 text-[12.5px] text-mute">{plan.tag}</div>
+        </div>
+        <div className="num rounded-lg border border-line-soft bg-coal/70 px-2.5 py-1 font-mono text-[12px] text-silver">
+          3 mo {inr(numericPrice * 3)} · 6 mo {inr(numericPrice * 6)}
         </div>
       </div>
-      <Field label="Per month ₹" className="sm:w-36">
-        <Input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ''))} className="num font-mono" />
-      </Field>
-      <Field label="Status" className="sm:w-44">
-        <Segmented value={active ? 'on' : 'off'} onChange={(v) => setActive(v === 'on')} options={[{ value: 'on', label: 'Active' }, { value: 'off', label: 'Hidden' }]} />
-      </Field>
-      <Button
-        variant={dirty ? 'primary' : 'outline'}
-        disabled={!dirty || !price}
-        loading={save.isPending}
-        onClick={() => save.mutateAsync({ id: plan.id, monthly_price: Number(price), active }).then(() => toast.success(`${plan.name} saved`))}
-      >
-        <Save className="size-4" />
-        Save
-      </Button>
+      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_auto]">
+        <Field label="Per month ₹">
+          <Input inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ''))} className="num font-mono" />
+        </Field>
+        <Field label="Status">
+          <Segmented value={active ? 'on' : 'off'} onChange={(v) => setActive(v === 'on')} options={[{ value: 'on', label: 'Active' }, { value: 'off', label: 'Hidden' }]} />
+        </Field>
+        <Button
+          variant={dirty ? 'primary' : 'outline'}
+          disabled={!dirty || !price}
+          loading={save.isPending}
+          className="w-full sm:w-auto"
+          onClick={() => save.mutateAsync({ id: plan.id, monthly_price: numericPrice, active }).then(() => toast.success(`${plan.name} saved`))}
+        >
+          <Save className="size-4" />
+          Save
+        </Button>
+      </div>
     </div>
   )
 }
@@ -45,7 +51,7 @@ export default function SettingsPage() {
   const { data: s, isLoading } = useSettings()
   const { data: plans } = usePlans()
   const save = useSaveSettings()
-  const [form, setForm] = useState({ gym_name: '', phone: '', address: '', admission_fee: '', close_time: '' })
+  const [form, setForm] = useState({ gym_name: '', phone: '', address: '', admission_fee: '', close_time: '', upi_id: '' })
 
   useEffect(() => {
     if (s)
@@ -55,6 +61,7 @@ export default function SettingsPage() {
         address: s.address,
         admission_fee: String(s.admission_fee),
         close_time: s.close_time.slice(0, 5),
+        upi_id: s.upi_id ?? '',
       })
   }, [s])
 
@@ -68,6 +75,7 @@ export default function SettingsPage() {
         address: form.address.trim(),
         admission_fee: Number(form.admission_fee.replace(/[^\d]/g, '') || 0),
         close_time: form.close_time,
+        upi_id: form.upi_id.trim(),
       })
       toast.success('Settings saved')
     } catch (e) {
@@ -104,6 +112,10 @@ export default function SettingsPage() {
               </Field>
               <Field label="Address" className="sm:col-span-2">
                 <Input value={form.address} onChange={set('address')} />
+              </Field>
+              <Field label="UPI ID" className="sm:col-span-2">
+                <Input value={form.upi_id} onChange={set('upi_id')} placeholder="e.g. allfitness@okaxis" className="font-mono" />
+                <span className="text-[11.5px] text-dim">Included automatically in WhatsApp &amp; SMS fee collection messages.</span>
               </Field>
               <Field label="Auto check-out at">
                 <Input type="time" value={form.close_time} onChange={set('close_time')} />
