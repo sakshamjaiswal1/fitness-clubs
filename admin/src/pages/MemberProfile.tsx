@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { toast } from 'sonner'
 import {
@@ -19,15 +19,19 @@ import {
 } from 'lucide-react'
 import { Button, Dialog, Empty, PlateAvatar, SectionTitle, Skeleton, Stamp } from '@/components/ui'
 import { MemberDialog, MembershipDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
+import { MessageButtons } from '@/components/MessageButtons'
+import { feeReminderText, missedGymText } from '@/lib/messaging'
 import {
   useArchiveMember,
   useCheckIn,
   useCheckOut,
+  useDeleteMember,
   useDeletePayment,
   useMember,
   useMemberAttendance,
   useMemberPayments,
   useMemberships,
+  useSettings,
 } from '@/lib/queries'
 import { addDaysISO, daysBetween, durationLabel, fmtDate, fmtDateTime, fmtTime, inr, istDateOf, memberCode, todayISO } from '@/lib/format'
 import type { MembershipStatus, Payment } from '@/lib/types'
@@ -123,20 +127,24 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: str
 
 export default function MemberProfile() {
   const { id } = useParams()
+  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const member = useMember(id)
   const memberships = useMemberships(id)
   const payments = useMemberPayments(id)
   const attendance = useMemberAttendance(id)
+  const settings = useSettings()
   const checkIn = useCheckIn()
   const checkOut = useCheckOut()
   const archive = useArchiveMember()
+  const delMember = useDeleteMember()
   const delPayment = useDeletePayment()
 
   const [editOpen, setEditOpen] = useState(false)
   const [planOpen, setPlanOpen] = useState(false)
   const [payFor, setPayFor] = useState<MembershipStatus | null>(null)
   const [delFor, setDelFor] = useState<Payment | null>(null)
+  const [delMemberOpen, setDelMemberOpen] = useState(false)
 
   useEffect(() => {
     if (params.get('start') === '1' && member.data) {
@@ -157,6 +165,8 @@ export default function MemberProfile() {
   const lifetime = (payments.data ?? []).reduce((s, p) => s + p.amount, 0)
   const open = (attendance.data ?? []).find((a) => !a.check_out && istDateOf(a.check_in) === todayISO())
   const dueRows = list.filter((x) => x.balance > 0)
+  const daysMissed = m?.last_check_in ? daysBetween(istDateOf(m.last_check_in), todayISO()) : null
+  const missedToday = !!m && !m.archived && !open && !visitDates.has(todayISO())
 
   if (member.isLoading)
     return (
@@ -237,12 +247,25 @@ export default function MemberProfile() {
               variant="ghost"
               size="icon"
               aria-label={m.archived ? 'Restore' : 'Archive'}
+              title={m.archived ? 'Restore member' : 'Archive member'}
               onClick={() =>
                 archive.mutateAsync({ id: m.id, archived: !m.archived }).then(() => toast.success(m.archived ? 'Member restored' : 'Member archived'))
               }
             >
               {m.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
             </Button>
+            {m.archived && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Delete member permanently"
+                title="Delete member permanently"
+                className="text-dim hover:text-ember"
+                onClick={() => setDelMemberOpen(true)}
+              >
+                <Trash2 className="size-4" />
+              </Button>
+            )}
           </div>
         </div>
       </section>
@@ -281,7 +304,22 @@ export default function MemberProfile() {
 
         {/* attendance */}
         <section className="panel min-w-0 p-4 sm:p-5">
-          <SectionTitle action={<span className="num font-mono text-[12px] text-mute">{visitDates.size} days</span>}>Attendance</SectionTitle>
+          <SectionTitle
+            action={
+              <div className="flex items-center gap-2">
+                <span className="num font-mono text-[12px] text-mute">{visitDates.size} days</span>
+                {missedToday && (
+                  <MessageButtons
+                    phone={m.phone}
+                    context="missed gym message"
+                    text={missedGymText({ memberName: m.full_name, daysMissed, gymName: settings.data?.gym_name })}
+                  />
+                )}
+              </div>
+            }
+          >
+            Attendance
+          </SectionTitle>
           <div className="mt-4">
             {attendance.isLoading ? <Skeleton className="h-[120px]" /> : <Heatmap dates={visitDates} />}
           </div>
@@ -325,10 +363,26 @@ export default function MemberProfile() {
                     {x.discount > 0 && <span>Disc {inr(x.discount)}</span>}
                   </div>
                   {x.balance > 0 && (
-                    <Button size="sm" variant="subtle" onClick={() => setPayFor(x)}>
-                      <Wallet className="size-3.5" />
-                      Collect
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <MessageButtons
+                        phone={m.phone}
+                        context="fee reminder"
+                        text={feeReminderText({
+                          memberName: m.full_name,
+                          planName: x.plan_name,
+                          months: x.months,
+                          balance: x.balance,
+                          dueDate: x.due_date,
+                          feeStatus: x.fee_status,
+                          gymName: settings.data?.gym_name,
+                          upiId: settings.data?.upi_id,
+                        })}
+                      />
+                      <Button size="sm" variant="subtle" onClick={() => setPayFor(x)}>
+                        <Wallet className="size-3.5" />
+                        Collect
+                      </Button>
+                    </div>
                   )}
                 </div>
                 {x.fee_status !== 'paid' && (
@@ -368,7 +422,7 @@ export default function MemberProfile() {
 
       <MemberDialog open={editOpen} onOpenChange={setEditOpen} member={m} />
       <MembershipDialog open={planOpen} onOpenChange={setPlanOpen} member={m} latest={latest} isFirst={!latest} />
-      <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={m.full_name} membership={payFor} />
+      <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={m.full_name} memberPhone={m.phone} membership={payFor} />
       <Dialog
         open={!!delFor}
         onOpenChange={(o) => !o && setDelFor(null)}
@@ -400,6 +454,51 @@ export default function MemberProfile() {
             <span className="num font-mono text-lg text-white">{inr(delFor.amount)}</span>
           </div>
         )}
+      </Dialog>
+      <Dialog
+        open={delMemberOpen}
+        onOpenChange={setDelMemberOpen}
+        kicker="Delete member permanently"
+        title={m.full_name}
+        width="max-w-md"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setDelMemberOpen(false)}>Cancel</Button>
+            <Button
+              variant="danger"
+              loading={delMember.isPending}
+              onClick={async () => {
+                try {
+                  await delMember.mutateAsync(m.id)
+                  toast.success(`${m.full_name} deleted`)
+                  setDelMemberOpen(false)
+                  navigate('/members', { replace: true })
+                } catch (e) {
+                  toast.error((e as Error).message)
+                }
+              }}
+            >
+              <Trash2 className="size-4" />
+              Delete permanently
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-3 text-[13.5px] text-silver">
+          <p className="text-mute">
+            This permanently deletes <span className="font-mono text-silver">{memberCode(m.member_no)}</span> and all linked records. This action cannot be undone.
+          </p>
+          <div className="grid grid-cols-3 gap-2">
+            <Stat label="Memberships" value={String(list.length)} />
+            <Stat label="Payments" value={String((payments.data ?? []).length)} tone={lifetime > 0 ? 'text-ember' : undefined} />
+            <Stat label="Visits (6m)" value={String((attendance.data ?? []).length)} />
+          </div>
+          {lifetime > 0 && (
+            <div className="rounded-xl border border-blood/40 bg-blood/10 px-3.5 py-2.5 text-[12.5px] text-ember">
+              Deleting this member will permanently wipe <span className="num font-mono font-medium">{inr(lifetime)}</span> in recorded payments, remove their receipts, and reduce past monthly revenue totals.
+            </div>
+          )}
+        </div>
       </Dialog>
     </>
   )

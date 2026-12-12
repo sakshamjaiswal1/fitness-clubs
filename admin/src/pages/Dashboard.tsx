@@ -1,13 +1,15 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { AlarmClock, ArrowDownRight, ArrowUpRight, DoorOpen, Hourglass, Printer, Receipt, UserPlus } from 'lucide-react'
+import { AlarmClock, ArrowDownRight, ArrowUpRight, DoorOpen, Hourglass, Printer, Receipt, UserPlus, UserX } from 'lucide-react'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Empty, PlateAvatar, SectionTitle, Skeleton } from '@/components/ui'
 import { CollectionsChart, SERIES, VisitsChart } from '@/components/charts'
 import { MemberDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
-import { useDailyVisits, useDues, useMembers, useMonthlyCollections, useRecentPayments, useTodayAttendance, type DueRow } from '@/lib/queries'
-import { daysBetween, fmtDate, inr, todayISO } from '@/lib/format'
+import { MessageButtons } from '@/components/MessageButtons'
+import { feeReminderText, missedGymText } from '@/lib/messaging'
+import { useDailyVisits, useDues, useMembers, useMonthlyCollections, useRecentPayments, useSettings, useTodayAttendance, type DueRow } from '@/lib/queries'
+import { daysBetween, fmtDate, inr, istDateOf, todayISO } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 function Kpi({
@@ -55,6 +57,7 @@ export default function Dashboard() {
   const visits = useDailyVisits(30)
   const collections = useMonthlyCollections(6)
   const payments = useRecentPayments(7)
+  const settings = useSettings()
 
   const [newOpen, setNewOpen] = useState(false)
   const navigate = useNavigate()
@@ -81,7 +84,16 @@ export default function Dashboard() {
       complete: live.filter((m) => m.plan_id === 'complete').length,
       strength: live.filter((m) => m.plan_id === 'strength').length,
     }
-    return { total: list.length, active, joined, expiring, byStatus, plans }
+    const missed = live
+      .map((m) => {
+        const daysMissed = m.last_check_in ? daysBetween(istDateOf(m.last_check_in), t) : null
+        const daysSinceJoin = daysBetween(m.joined_on, t)
+        const absent = daysMissed !== null ? daysMissed >= 3 : daysSinceJoin >= 2
+        return absent ? { member: m, daysMissed, sortDays: daysMissed ?? daysSinceJoin } : null
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null)
+      .sort((a, b) => b.sortDays - a.sortDays)
+    return { total: list.length, active, joined, expiring, byStatus, plans, missed }
   }, [members.data, t])
 
   const overdue = (dues.data ?? []).filter((d) => d.fee_status === 'overdue' && !d.members.archived)
@@ -274,7 +286,7 @@ export default function Dashboard() {
         </section>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <section className="panel flex min-w-0 flex-col p-4 sm:p-5">
           <SectionTitle action={<Link to="/fees" className="-my-2 -mr-2 inline-flex h-10 items-center rounded-lg px-2 text-[12.5px] text-mute hover:text-white">View all</Link>}>Overdue</SectionTitle>
           <div className="mt-2 -mx-2 flex flex-col">
@@ -286,7 +298,7 @@ export default function Dashboard() {
                 .sort((a, b) => a.due_date.localeCompare(b.due_date))
                 .slice(0, 6)
                 .map((d) => (
-                  <div key={d.id} className="flex min-h-14 min-w-0 items-center gap-3 rounded-xl px-2 py-2 hover:bg-white/[0.03]">
+                  <div key={d.id} className="flex min-h-14 min-w-0 items-center gap-2 rounded-xl px-2 py-2 hover:bg-white/[0.03]">
                     <Link to={`/members/${d.members.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                       <PlateAvatar name={d.members.full_name} gender={d.members.gender} size={36} />
                       <div className="min-w-0 flex-1">
@@ -294,10 +306,52 @@ export default function Dashboard() {
                         <div className="truncate text-[12px] text-mute">{daysBetween(d.due_date, t)}d late<span className="hidden sm:inline"> · {d.plan_name}</span></div>
                       </div>
                     </Link>
-                    <span className="num shrink-0 font-mono text-[14px] text-ember">{inr(d.balance)}</span>
+                    <span className="num shrink-0 font-mono text-[13.5px] text-ember">{inr(d.balance)}</span>
+                    <MessageButtons
+                      phone={d.members.phone}
+                      context="fee reminder"
+                      text={feeReminderText({
+                        memberName: d.members.full_name,
+                        planName: d.plan_name,
+                        months: d.months,
+                        balance: d.balance,
+                        dueDate: d.due_date,
+                        feeStatus: d.fee_status,
+                        gymName: settings.data?.gym_name,
+                        upiId: settings.data?.upi_id,
+                      })}
+                    />
                     <Button size="sm" variant="subtle" onClick={() => setPayFor(d)}>Collect</Button>
                   </div>
                 ))
+            )}
+          </div>
+        </section>
+
+        <section className="panel flex min-w-0 flex-col p-4 sm:p-5">
+          <SectionTitle action={<span className="num font-mono text-[12px] text-amber">{stats.missed.length}</span>}>Missed gym</SectionTitle>
+          <div className="mt-2 -mx-2 flex flex-col">
+            {stats.missed.length === 0 ? (
+              <Empty icon={<UserX className="size-5" />} label="Everyone is showing up" />
+            ) : (
+              stats.missed.slice(0, 6).map(({ member: m, daysMissed }) => (
+                <div key={m.id} className="flex min-h-14 min-w-0 items-center gap-2 rounded-xl px-2 py-2 hover:bg-white/[0.03]">
+                  <Link to={`/members/${m.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                    <PlateAvatar name={m.full_name} gender={m.gender} size={36} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[14px] text-white">{m.full_name}</div>
+                      <div className="truncate text-[12px] text-mute">
+                        {daysMissed === null ? `No visits · joined ${fmtDate(m.joined_on, 'd MMM')}` : `Missed ${daysMissed}d`}
+                      </div>
+                    </div>
+                  </Link>
+                  <MessageButtons
+                    phone={m.phone}
+                    context="missed gym message"
+                    text={missedGymText({ memberName: m.full_name, daysMissed, gymName: settings.data?.gym_name })}
+                  />
+                </div>
+              ))
             )}
           </div>
         </section>
@@ -327,7 +381,13 @@ export default function Dashboard() {
       </div>
 
       <MemberDialog open={newOpen} onOpenChange={setNewOpen} onSaved={(m, isNew) => isNew && navigate(`/members/${m.id}?start=1`)} />
-      <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={payFor?.members.full_name ?? ''} membership={payFor} />
+      <PaymentDialog
+        open={!!payFor}
+        onOpenChange={(o) => !o && setPayFor(null)}
+        memberName={payFor?.members.full_name ?? ''}
+        memberPhone={payFor?.members.phone}
+        membership={payFor}
+      />
     </>
   )
 }

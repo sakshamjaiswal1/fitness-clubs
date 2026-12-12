@@ -15,6 +15,7 @@ create table if not exists gym.settings (
   address text not null default 'Shaktifarm, Udham Singh Nagar, Uttarakhand 263151',
   admission_fee int not null default 500 check (admission_fee >= 0),
   close_time time not null default '22:30',
+  upi_id text not null default '',
   updated_at timestamptz not null default now()
 );
 
