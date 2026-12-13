@@ -1,5 +1,9 @@
 # Fitness Clubs
 
+**New teammate or coding agent?** Start with the [module map](docs/README.md), [tenant isolation guide](docs/tenancy.md) and [development and release runbook](docs/operations.md).
+
+> Check the database target before testing admin changes. Local website previews use browser storage, but member, payment and settings mutations can reach production.
+
 One Nx project, web, runs a Vite React single-page application. The landing page at / and staff routes under /admin share a React root, browser router, client configuration and theme. Staff authentication and data queries load on demand. Install with Node 22.18+ and npm ci in the repository root.
 
 | Task | Command |
@@ -19,7 +23,7 @@ Use http://localhost:5180/ and http://localhost:5180/admin during development. D
 
 Both brands use VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY from the root .env or build environment. The Nx mode selects the brand. Staff sign in with their assigned email and fixed password. The example.com addresses are login names only and cannot receive email resets. Each login belongs to one organization with one or more branch assignments. Owner access covers every branch in that organization. Session checks and database policies enforce active membership.
 
-The owner controls pricing, settings, deletions, archiving, audit history and enabling or disabling staff. Staff can manage members, attendance, discounts, payments and reports. The public catalog publishes the club phone, address, name and active prices. Verify these values before enabling public access. Replace draft Tejaswini prices as needed before activation. Confirm UPI separately if the source settings lack that column.
+The owner controls pricing, settings, deletions, archiving, audit history and enabling or disabling staff. Staff can manage members, attendance, discounts, payments and reports. The public catalog publishes the club phone, address, name and active prices. Verify these values before enabling public access. Tejaswini launched with one active ₹1,000 monthly membership and a personal training enquiry. Check the live catalog for current prices. Confirm UPI separately if the source settings lack that column.
 
 ## Database operations
 
