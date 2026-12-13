@@ -185,5 +185,6 @@ export interface GymRows {
     close_time: string
     upi_id: string
     updated_at: string
+    website: unknown
   }
 }

@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => {
   const config = local('../../libs/config/src/clients', id + '.json')
   const client = JSON.parse(readFileSync(config, 'utf8'))
   const theme = local('../../libs/theme/src/clients', id)
-  const assets = new Set<string>([client.logo, client.icon, client.cover])
+  const assets = new Set<string>([client.logo, client.icon, client.cover, 'campaign.jpg'])
   const file = local('../../.env')
   const env = existsSync(file) ? parseEnv(readFileSync(file, 'utf8')) : {}
   const get = (key: string) => process.env[key] || env[key] || ''
@@ -45,7 +45,10 @@ export default defineConfig(({ mode }) => {
           server.middlewares.use((req, res, next) => {
             const name = req.url?.split('?')[0].slice(1)
             if (!name || !assets.has(name)) return next()
-            res.setHeader('Content-Type', name.endsWith('.svg') ? 'image/svg+xml' : 'image/png')
+            res.setHeader(
+              'Content-Type',
+              name.endsWith('.jpg') ? 'image/jpeg' : name.endsWith('.svg') ? 'image/svg+xml' : 'image/png',
+            )
             res.end(readFileSync(resolve(theme, name)))
           })
         },

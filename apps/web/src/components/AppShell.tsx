@@ -1,7 +1,7 @@
-import {useAuth} from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/access'
 import client from '#client'
 import * as RDialog from '@radix-ui/react-dialog'
-import { LayoutGrid, LogOut, Menu, Settings, Users, X, IndianRupee, DoorOpen } from 'lucide-react'
+import { Globe, LayoutGrid, LogOut, Menu, Settings, Users, X, IndianRupee, DoorOpen } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { supabase } from '@clubs/api/src/supabase'
@@ -13,7 +13,8 @@ const nav = [
   { to: '/admin/members', label: 'Members', icon: Users },
   { to: '/admin/fees', label: 'Fees', icon: IndianRupee, badge: 'overdue' as const },
   { to: '/admin/check-in', label: 'Check-in', icon: DoorOpen, badge: 'floor' as const },
-  { to: '/admin/settings', label: 'Settings', icon: Settings },
+  { to: '/admin/website', label: 'Website', icon: Globe, ownerOnly: true },
+  { ownerOnly: true, to: '/admin/settings', label: 'Settings', icon: Settings },
 ]
 
 function Wordmark({ compact }: { compact?: boolean }) {
@@ -21,15 +22,24 @@ function Wordmark({ compact }: { compact?: boolean }) {
     <div className="flex min-w-0 items-center gap-2.5">
       <img src={`/${client.logo}`} alt="" className={cn('w-auto shrink-0', compact ? 'h-7' : 'h-8')} />
       <div className="min-w-0 leading-none">
-        <div className={cn('truncate font-display font-bold tracking-wide text-chrome uppercase', compact ? 'text-lg' : 'text-xl')}>{client.shortName}</div>
-        {!compact && <div className="mt-1 font-display text-[10px] tracking-[0.32em] text-primary uppercase">Admin</div>}
+        <div
+          className={cn(
+            'truncate font-display font-bold tracking-wide text-chrome uppercase',
+            compact ? 'text-lg' : 'text-xl',
+          )}
+        >
+          {client.shortName}
+        </div>
+        {!compact && (
+          <div className="mt-1 font-display text-[10px] tracking-[0.32em] text-primary uppercase">Admin</div>
+        )}
       </div>
     </div>
   )
 }
 
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
-  const {owner}=useAuth()
+  const { owner } = useAuth()
   const { data: dues } = useDues()
   const { data: today } = useTodayAttendance()
   const overdue = dues?.filter((d) => d.fee_status === 'overdue' && !d.members.archived).length ?? 0
@@ -37,46 +47,54 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <nav className="flex flex-col gap-1">
-      {nav.filter(item=>owner || item.to!=="/admin/settings").map(({ to, label, icon: Icon, end, badge }) => {
-        const count = badge === 'overdue' ? overdue : badge === 'floor' ? floor : 0
-        return (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                'group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14px] font-medium transition-colors',
-                isActive ? 'bg-gradient-to-r from-primary/[0.16] to-transparent text-white' : 'text-mute hover:bg-white/[0.035] hover:text-silver',
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={cn(
-                    'absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r-full transition-all',
-                    isActive ? 'bg-primary shadow-[0_0_12px_color-mix(in_srgb,var(--color-primary)_90%,transparent)]' : 'bg-transparent',
-                  )}
-                />
-                <Icon className={cn('size-[18px] shrink-0', isActive ? 'text-primary' : 'text-dim group-hover:text-mute')} />
-                <span className="flex-1 truncate">{label}</span>
-                {count > 0 && (
+      {nav
+        .filter((item) => owner || !item.ownerOnly)
+        .map(({ to, label, icon: Icon, end, badge }) => {
+          const count = badge === 'overdue' ? overdue : badge === 'floor' ? floor : 0
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              onClick={onNavigate}
+              className={({ isActive }) =>
+                cn(
+                  'group relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14px] font-medium transition-colors',
+                  isActive
+                    ? 'bg-gradient-to-r from-primary/[0.16] to-transparent text-white'
+                    : 'text-mute hover:bg-white/[0.035] hover:text-silver',
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
                   <span
                     className={cn(
-                      'num grid h-5 min-w-5 place-items-center rounded-md px-1.5 font-mono text-[11px]',
-                      badge === 'overdue' ? 'bg-primary/20 text-ember' : 'bg-lime/15 text-lime',
+                      'absolute top-2.5 bottom-2.5 left-0 w-[3px] rounded-r-full transition-all',
+                      isActive
+                        ? 'bg-primary shadow-[0_0_12px_color-mix(in_srgb,var(--color-primary)_90%,transparent)]'
+                        : 'bg-transparent',
                     )}
-                  >
-                    {count}
-                  </span>
-                )}
-              </>
-            )}
-          </NavLink>
-        )
-      })}
+                  />
+                  <Icon
+                    className={cn('size-[18px] shrink-0', isActive ? 'text-primary' : 'text-dim group-hover:text-mute')}
+                  />
+                  <span className="flex-1 truncate">{label}</span>
+                  {count > 0 && (
+                    <span
+                      className={cn(
+                        'num grid h-5 min-w-5 place-items-center rounded-md px-1.5 font-mono text-[11px]',
+                        badge === 'overdue' ? 'bg-primary/20 text-ember' : 'bg-lime/15 text-lime',
+                      )}
+                    >
+                      {count}
+                    </span>
+                  )}
+                </>
+              )}
+            </NavLink>
+          )
+        })}
     </nav>
   )
 }
@@ -117,7 +135,10 @@ export default function AppShell() {
           <Wordmark compact />
           <RDialog.Root open={open} onOpenChange={setOpen}>
             <RDialog.Trigger asChild>
-              <button className="grid size-10 cursor-pointer place-items-center rounded-xl text-silver hover:bg-white/5" aria-label="Menu">
+              <button
+                className="grid size-10 cursor-pointer place-items-center rounded-xl text-silver hover:bg-white/5"
+                aria-label="Menu"
+              >
                 <Menu className="size-5" />
               </button>
             </RDialog.Trigger>
@@ -131,7 +152,10 @@ export default function AppShell() {
                 <div className="flex h-14 shrink-0 items-center justify-between px-3">
                   <Wordmark compact />
                   <RDialog.Close asChild>
-                    <button className="grid size-10 cursor-pointer place-items-center rounded-xl text-mute hover:bg-white/5" aria-label="Close">
+                    <button
+                      className="grid size-10 cursor-pointer place-items-center rounded-xl text-mute hover:bg-white/5"
+                      aria-label="Close"
+                    >
                       <X className="size-5" />
                     </button>
                   </RDialog.Close>
@@ -160,7 +184,9 @@ export function PageHeader({ kicker, title, actions }: { kicker: string; title: 
     <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-6">
       <div className="min-w-0">
         <div className="label-caps !text-primary">{kicker}</div>
-        <h1 className="mt-1 truncate font-display text-[28px] leading-none font-bold tracking-wide text-chrome uppercase sm:text-[34px]">{title}</h1>
+        <h1 className="mt-1 truncate font-display text-[28px] leading-none font-bold tracking-wide text-chrome uppercase sm:text-[34px]">
+          {title}
+        </h1>
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

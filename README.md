@@ -33,3 +33,9 @@ The shared production schema and four account assignments are live. The historic
 ## New clients
 
 Add matching JSON and theme folders in libs/config and libs/theme. Create an organization, default branch, counter and settings rows, then plans and separate Auth identities with organization and branch assignments. Extend the provisioning list for additional accounts. Build with the new slug. Never copy member or payment rows between clients.
+
+## Website editor
+
+Sign in as an owner and choose **Website** in the admin navigation. Pick Arena or Studio, change homepage and sign-in photography, edit the headline, choose visible sections and rearrange them with the arrows. The visit panel uses public club contact details and a separate weekly schedule in India time. A blank schedule hides opening hours. Disabling motion replaces WebGL with a photograph and disables the moving banner and Lottie.
+
+Localhost and development builds save website designs to browser storage scoped to the club. Preview and Save locally never publish a website. Other admin tools still use the configured backend. The hosted website editor uses the club_websites migration. The existing settings policy permits owner updates only. Website content is public, so never include private information.

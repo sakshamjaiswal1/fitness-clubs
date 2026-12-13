@@ -1,3 +1,4 @@
+import { localReview } from '@config/website'
 import client from '#client'
 import { supabase } from '@clubs/api/src/supabase'
 import { Navigate, Route, Routes } from 'react-router-dom'
@@ -13,6 +14,7 @@ const MemberProfile = lazy(() => import('./pages/MemberProfile'))
 const Fees = lazy(() => import('./pages/Fees'))
 const CheckIn = lazy(() => import('./pages/CheckIn'))
 const Receipt = lazy(() => import('./pages/Receipt'))
+const Website = lazy(() => import('./pages/Website'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
 
 const Spinner = () => (
@@ -25,7 +27,7 @@ export default function AdminRoutes() {
   const { session, loading, owner, denied, pending } = useAuth()
 
   useEffect(() => {
-    if (session) runAutoCheckout()
+    if (session && !localReview) runAutoCheckout()
   }, [session])
 
   if (loading) return <Spinner />
@@ -67,6 +69,7 @@ export default function AdminRoutes() {
           <Route path="members/:id" element={<MemberProfile />} />
           <Route path="fees" element={<Fees />} />
           <Route path="check-in" element={<CheckIn />} />
+          {owner && <Route path="website" element={<Website />} />}
           {owner && <Route path="settings" element={<SettingsPage />} />}
         </Route>
         <Route path="*" element={<Navigate to="/admin" replace />} />

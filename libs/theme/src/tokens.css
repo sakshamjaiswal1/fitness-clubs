@@ -37,3 +37,14 @@
   --font-display: "Oswald Variable", "Impact", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
+
+:root {
+  --arena-black: #090a0c;
+  --arena-red: #ff343a;
+  --arena-ink: #f8f7f2;
+  --studio-paper: #f7f6ec;
+  --studio-green: #123f34;
+  --studio-leaf: #22745c;
+  --studio-lime: #dcf59f;
+  --plate-rubber: #25272a;
+}

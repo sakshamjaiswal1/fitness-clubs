@@ -1,6 +1,7 @@
+import { localReview, readDesign } from '@config/website'
 import { useEffect, useState } from 'react'
 import { site as defaults, type Plan } from '@config/site'
-type Catalog = { name: string; phone: string; address: string; plans: Omit<Plan, 'features'>[] }
+type Catalog = { website?: unknown; name: string; phone: string; address: string; plans: Omit<Plan, 'features'>[] }
 export function useCatalog() {
   const [data, setData] = useState<Catalog | null>(null)
   useEffect(() => {
@@ -22,9 +23,12 @@ export function useCatalog() {
       .catch(() => {})
     return () => controller.abort()
   }, [])
-  if (!data) return { site: defaults, plans: defaults.plans }
+  if (!data) return { site: defaults, plans: defaults.plans, design: readDesign(null) }
   const digits = data.phone.replace(/\D/g, '')
-  const plans = data.plans.map((p) => ({ features: [], ...defaults.plans.find((d) => d.id === p.id), ...p }))
+  const plans =
+    localReview && !data.plans.length
+      ? defaults.plans
+      : data.plans.map((p) => ({ features: [], ...defaults.plans.find((d) => d.id === p.id), ...p }))
   const site = {
     ...defaults,
     name: data.name || defaults.name,
@@ -34,5 +38,5 @@ export function useCatalog() {
     mapsQuery: data.address || defaults.mapsQuery,
     plans,
   }
-  return { site, plans }
+  return { site, plans, design: readDesign(data.website) }
 }

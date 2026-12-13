@@ -96,6 +96,29 @@ await assert.rejects(db.query(sale, [crypto.randomUUID(), null, more]))
 assert.equal((await query('select * from gym.member_overview'))[0].outstanding, 0)
 
 assert.equal((await query('select * from gym.audit_logs')).length, 0)
+const page = {
+  week: [...Array(6).fill('05:30-22:30'), '07:00-12:00'],
+  layout: 'studio',
+  headline: 'One',
+  accent: 'Two',
+  intro: '',
+  photo: 'campaign',
+  loginPhoto: 'hero',
+  showLogo: true,
+  showChat: true,
+  motion: false,
+  order: ['why', 'plans', 'ticker', 'gallery', 'services', 'visit'],
+  hidden: ['plans'],
+}
+assert.equal((await query('update gym.settings set website=$1 returning *', [page])).length, 0)
+await login(0)
+await assert.rejects(db.query('update gym.settings set website=$1', [{ ...page, photo: 'bad' }]))
+await assert.rejects(db.query('update gym.settings set website=$1', [{ ...page, order: ['plans', 'plans'] }]))
+await assert.rejects(db.query('update gym.settings set website=$1', [{ ...page, week: Array(7).fill('09:00-08:00') }]))
+assert.equal((await query('update gym.settings set website=$1 returning *', [page])).length, 1)
+await exec('set role anon')
+assert.deepEqual((await query("select gym.catalog('all-fitness') c"))[0].c.website, page)
+assert.deepEqual((await query("select gym.catalog('tejaswini') c"))[0].c.website, {})
 await login(2)
 assert.equal((await query('select * from gym.monthly_collections')).length, 0)
 await assert.rejects(db.query(sale, [crypto.randomUUID(), ms, pay]))

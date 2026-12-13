@@ -11,14 +11,13 @@
   ],
   "mapsQuery": "Shaktifarm Uttarakhand 263151",
   "hours": [
-    {
-      "days": "Mon – Sat",
-      "time": "5:30 AM – 10:30 PM"
-    },
-    {
-      "days": "Sunday",
-      "time": "7:00 AM – 12:00 PM"
-    }
+    "05:30-22:30",
+    "05:30-22:30",
+    "05:30-22:30",
+    "05:30-22:30",
+    "05:30-22:30",
+    "05:30-22:30",
+    "07:00-12:00"
   ],
   "instagram": "https://instagram.com/",
   "prefix": "AF",
@@ -27,8 +26,8 @@
   "cover": "logo-full.png",
   "hero": "hero",
   "headline": [
-    "Forge your",
-    "strongest self"
+    "Built for",
+    "more."
   ],
   "plans": [
     {
@@ -57,7 +56,7 @@
       ]
     }
   ],
-  "intro": "Strength floor, cardio zone, nutrition and coaching under one roof.",
+  "intro": "Free weights, cardio and personal coaching in Shaktifarm. Take your next set further.",
   "services": [
     {
       "title": "Gym Equipment",
@@ -85,5 +84,16 @@
     "Modern Equipment",
     "Friendly Community",
     "Open 7 Days"
-  ]
+  ],
+  "design": {
+    "layout": "arena",
+    "order": [
+      "ticker",
+      "services",
+      "why",
+      "plans",
+      "gallery",
+      "visit"
+    ]
+  }
 }

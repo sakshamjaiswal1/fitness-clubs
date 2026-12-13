@@ -8,42 +8,80 @@
   "hero": "dumbbells",
   "headline": [
     "Find your",
-    "strength"
+    "strength."
   ],
-  "plans": [],
+  "plans": [
+    {
+      "id": "complete",
+      "name": "Gym membership",
+      "tag": "Gym access",
+      "monthly": 1000,
+      "features": [
+        "Free weights and strength machines",
+        "Cardio equipment",
+        "Space for mobility and stretching"
+      ]
+    }
+  ],
   "whatsapp": "",
   "phoneDisplay": "",
   "email": "",
   "address": [],
   "mapsQuery": "",
   "hours": [],
-  "intro": "Build a routine around strength, movement and recovery. Membership details are coming soon.",
+  "intro": "Build strength at your pace. Train independently or work one-on-one with a personal trainer.",
   "services": [
     {
-      "title": "Strength",
-      "line": "Master a few basic lifts before adding weight.",
+      "title": "Personal training",
+      "line": "Work one-on-one with a trainer to set goals, learn proper form and adjust your routine as you progress. Ask at the club about session fees.",
+      "img": "/images/training.jpg"
+    },
+    {
+      "title": "Strength training",
+      "line": "Build a routine with free weights, resistance machines and compound lifts.",
       "img": "/images/deadlift.jpg"
     },
     {
-      "title": "Movement",
-      "line": "Mix steady cardio with short, quicker intervals.",
+      "title": "Cardio",
+      "line": "Mix steady treadmill sessions with shorter intervals to build endurance.",
       "img": "/images/cardio.jpg"
     },
     {
+      "title": "Mobility",
+      "line": "Make time for warm-ups, stretching and controlled movement between lifts.",
+      "img": "/images/squat.jpg"
+    },
+    {
       "title": "Nutrition",
-      "line": "Plan meals that fit your training schedule.",
+      "line": "Explore meal planning around your training schedule and food preferences.",
       "img": "/images/diet.jpg"
     },
     {
       "title": "Recovery",
-      "line": "Leave room for rest between demanding sessions.",
-      "img": "/images/training.jpg"
+      "line": "Balance challenging sessions with lighter movement and rest days.",
+      "img": "/images/dumbbells.jpg"
     }
   ],
   "benefits": [
-    "Start at your pace",
-    "Build consistency",
-    "Track progress",
-    "Make time to recover"
-  ]
+    "Strength training",
+    "Cardio conditioning",
+    "Mobility and recovery",
+    "One-on-one personal training"
+  ],
+  "design": {
+    "layout": "studio",
+    "order": [
+      "services",
+      "plans",
+      "why",
+      "gallery",
+      "ticker",
+      "visit"
+    ]
+  },
+  "coaching": {
+    "title": "Personal training",
+    "description": "Get a workout plan built around your goals, live feedback on your form and regular progress reviews.",
+    "image": "/images/training.jpg"
+  }
 }

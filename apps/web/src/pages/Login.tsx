@@ -1,11 +1,16 @@
+import { useCatalog } from '@clubs/api/src/catalog'
+import { imagePath } from '@config/website'
+import { Brand } from '@modules/components/Brand'
+import { useReducedMotion } from 'framer-motion'
 import { Link } from 'react-router-dom'
-import client from '#client'
 import { useState, type FormEvent } from 'react'
 import { ArrowRight, Eye, EyeOff } from 'lucide-react'
 import { supabase } from '@clubs/api/src/supabase'
 import { Button, Field, Input } from '@/components/ui'
 
 export default function Login() {
+  const { design } = useCatalog()
+  const reduce = useReducedMotion()
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
@@ -28,37 +33,30 @@ export default function Login() {
   }
 
   return (
-    <div className="grain relative flex min-h-full items-center justify-center overflow-hidden px-4 py-8">
-      <div className="pointer-events-none absolute -top-40 left-1/2 h-[520px] w-[820px] -translate-x-1/2 rounded-full bg-primary/20 blur-[120px]" />
-      <div className="knurl pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_at_center,var(--color-black)_10%,transparent_70%)]" />
-
-      <div className="relative w-full max-w-[400px] animate-rise">
-        <div className="mb-6 flex flex-col items-center text-center">
-          <img
-            src={`/${client.logo}`}
-            alt=""
-            className="h-16 w-auto drop-shadow-[0_8px_24px_color-mix(in_srgb,var(--color-primary)_35%,transparent)]"
-          />
-          <div className="mt-3 font-display text-[34px] leading-none font-bold tracking-wide text-chrome uppercase">
-            {client.shortName}
-          </div>
-          <div className="mt-2 font-display text-[11px] tracking-[0.4em] text-ember uppercase">Staff access</div>
-        </div>
-
-        <form
-          onSubmit={submit}
-          className="panel panel-hairline flex flex-col gap-4 p-5 shadow-[0_30px_60px_-30px_color-mix(in_srgb,var(--color-black)_90%,transparent)] sm:p-6"
-        >
-          <h1 className="font-display text-2xl text-white">Sign in to your club</h1>
+    <main className={'club-login ' + design.layout + (design.motion && !reduce ? ' moving' : ' still')}>
+      <div className="login-art">
+        <img alt="" src={imagePath(design.loginPhoto)} />
+        <strong>
+          {design.headline}
+          <em>{design.accent}</em>
+        </strong>
+      </div>
+      <div className="login-panel">
+        <Link to="/">
+          <Brand design={design} />
+        </Link>
+        <form onSubmit={submit} className="login-form">
+          <small>Staff access</small>
+          <h1 className="login-heading">Welcome back.</h1>
           <Field label="Email">
             <Input
               type="email"
+              placeholder="Your email address"
               autoCapitalize="none"
               autoComplete="username"
               value={login}
               onChange={(e) => setLogin(e.target.value)}
               required
-              autoFocus
             />
           </Field>
           <Field label="Password">
@@ -69,6 +67,7 @@ export default function Login() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="pr-12"
+                placeholder="Your password"
                 required
               />
               <button
@@ -86,14 +85,14 @@ export default function Login() {
               {error}
             </div>
           ) : null}
-          <Button type="submit" size="lg" loading={busy} className="mt-1 w-full">
+          <Button type="submit" size="lg" loading={busy} className="login-submit mt-1 w-full">
             Sign in <ArrowRight className="size-4" />
           </Button>
         </form>
-        <Link className="mt-5 block text-center text-sm text-mute hover:text-white" to="/">
-          Back to the club
+        <Link className="login-back" to="/">
+          ← Back to the club
         </Link>
       </div>
-    </div>
+    </main>
   )
 }

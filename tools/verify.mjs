@@ -15,12 +15,16 @@ for (const club of clients) {
   const tokens = css.match(/--[\w-]+(?=:)/g).sort()
   keys ??= tokens
   assert.deepEqual(tokens, keys, club.id + ' theme contract')
-  for (const file of [club.logo, club.icon, club.cover]) assert(existsSync(theme + '/' + file), file)
-  assert.equal(club.services.length, 4)
+  for (const file of [club.logo, club.icon, club.cover, 'campaign.jpg']) assert(existsSync(theme + '/' + file), file)
+  assert.deepEqual([...club.design.order].sort(), ['gallery', 'plans', 'services', 'ticker', 'visit', 'why'])
+  assert(['studio', 'arena'].includes(club.design.layout))
+  assert(club.services.length > 0)
+  if (club.coaching) assert(existsSync('apps/web/public' + club.coaching.image))
   assert.equal(club.benefits.length, 4)
   for (const img of [`/images/${club.hero}.jpg`, ...club.services.map((s) => s.img)])
     assert(existsSync('apps/web/public' + img), img)
-  assert(!club.plans.length || /^\d{10,15}$/.test(club.whatsapp), 'Memberships require a WhatsApp number')
+  assert(!club.whatsapp || /^\d{10,15}$/.test(club.whatsapp), 'Invalid WhatsApp number')
+  assert(club.plans.every((plan) => Number.isInteger(plan.monthly) && plan.monthly > 0))
   if (process.argv.includes('--built')) {
     const root = 'dist/' + club.id
     const files = readdirSync(root, { recursive: true })
@@ -30,7 +34,7 @@ for (const club of clients) {
     )
     assert(read(root + '/index.html').includes(club.name))
     assert(read(root + '/_redirects').includes('/index.html 200'))
-    for (const asset of [club.logo, club.icon, club.cover]) assert(existsSync(root + '/' + asset))
+    for (const asset of [club.logo, club.icon, club.cover, 'campaign.jpg']) assert(existsSync(root + '/' + asset))
     const data = files
       .filter((f) => /\.(html|js|css)$/.test(f))
       .map((f) => read(root + '/' + f))
