@@ -1,0 +1,18 @@
+@theme static {
+  --color-ink: #0f1114;
+  --color-coal: #16191d;
+  --color-steel: #1e2227;
+  --color-iron: #262b31;
+  --color-line: #2c3137;
+  --color-line-soft: #23272c;
+  --color-primary: #d0243f;
+  --color-primary-deep: #a51c38;
+  --color-ember: #ff6577;
+  --color-accent-soft: #ff8ba0;
+  --color-accent-high: #ff5a6e;
+  --color-accent-start: #e02a46;
+  --color-accent-end: #b51f3a;
+  --color-accent-line: #e0344f;
+}
+
+:root { --club-radius: 16px; }

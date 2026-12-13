@@ -1,0 +1,9 @@
+{
+  "name": "config",
+  "projectType": "library",
+  "sourceRoot": "libs/config/src",
+  "tags": [
+    "scope:config"
+  ],
+  "implicitDependencies": []
+}

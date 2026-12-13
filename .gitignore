@@ -13,11 +13,6 @@
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
-
-# production
 /build
 
 # misc
@@ -38,11 +33,7 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
-.vercel
-
-# generated admin build
-/public/admin
-/admin/node_modules
-/admin/dist
+.nx/
+dist/
+**/node_modules/

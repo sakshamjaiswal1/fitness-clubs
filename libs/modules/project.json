@@ -1,0 +1,12 @@
+{
+  "name": "modules",
+  "projectType": "library",
+  "sourceRoot": "libs/modules/src",
+  "tags": [
+    "scope:modules"
+  ],
+  "implicitDependencies": [
+    "config",
+    "theme"
+  ]
+}

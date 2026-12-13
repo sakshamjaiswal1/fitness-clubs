@@ -1,0 +1,11 @@
+{
+  "name": "api",
+  "projectType": "library",
+  "sourceRoot": "libs/api/src",
+  "tags": [
+    "scope:api"
+  ],
+  "implicitDependencies": [
+    "config"
+  ]
+}

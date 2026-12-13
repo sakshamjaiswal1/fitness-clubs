@@ -1,0 +1,89 @@
+{
+  "name": "All Fitness Health Club",
+  "shortName": "All Fitness",
+  "whatsapp": "919355771777",
+  "phoneDisplay": "+91 93557 71777",
+  "email": "hello@allfitnessclub.in",
+  "address": [
+    "Shaktifarm",
+    "Udham Singh Nagar, Uttarakhand",
+    "PIN 263151"
+  ],
+  "mapsQuery": "Shaktifarm Uttarakhand 263151",
+  "hours": [
+    {
+      "days": "Mon – Sat",
+      "time": "5:30 AM – 10:30 PM"
+    },
+    {
+      "days": "Sunday",
+      "time": "7:00 AM – 12:00 PM"
+    }
+  ],
+  "instagram": "https://instagram.com/",
+  "prefix": "AF",
+  "logo": "emblem.png",
+  "icon": "icon.png",
+  "cover": "logo-full.png",
+  "hero": "hero",
+  "headline": [
+    "Forge your",
+    "strongest self"
+  ],
+  "plans": [
+    {
+      "id": "strength",
+      "name": "Strength",
+      "tag": "Gym Equipment",
+      "monthly": 500,
+      "features": [
+        "Full free-weights floor",
+        "Machines & racks",
+        "Locker & changing room",
+        "Diet plan on request"
+      ]
+    },
+    {
+      "id": "complete",
+      "name": "Complete",
+      "tag": "Gym + Cardio",
+      "monthly": 800,
+      "featured": true,
+      "features": [
+        "Everything in Strength",
+        "Treadmills & electric equipment",
+        "Cardio zone access",
+        "Diet plan on request"
+      ]
+    }
+  ],
+  "intro": "Strength floor, cardio zone, nutrition and coaching under one roof.",
+  "services": [
+    {
+      "title": "Gym Equipment",
+      "line": "Free weights, racks and machines for every muscle group.",
+      "img": "/images/equipment.jpg"
+    },
+    {
+      "title": "Protein & Supplements",
+      "line": "Genuine protein and supplements, available at the club.",
+      "img": "/images/supplements.jpg"
+    },
+    {
+      "title": "Custom Diets",
+      "line": "Veg, non-veg or vegan — meal plans built around you.",
+      "img": "/images/diet.jpg"
+    },
+    {
+      "title": "Special Training",
+      "line": "One-on-one coaching for fat loss, muscle and strength.",
+      "img": "/images/training.jpg"
+    }
+  ],
+  "benefits": [
+    "Certified Trainers",
+    "Modern Equipment",
+    "Friendly Community",
+    "Open 7 Days"
+  ]
+}

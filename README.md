@@ -1,36 +1,35 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fitness Clubs
 
-## Getting Started
+One Nx project, web, runs a Vite React single-page application. The landing page at / and staff routes under /admin share a React root, browser router, client configuration and theme. Staff authentication and data queries load on demand. Install with Node 22.18+ and npm ci in the repository root.
 
-First, run the development server:
+| Task | Command |
+| --- | --- |
+| Develop All Fitness | `npm run dev` |
+| Develop Tejaswini | `npx nx serve web --mode=dev.tejaswini` |
+| Build All Fitness | `npm run build` |
+| Build Tejaswini | `npm run build -- --mode=prod.tejaswini` |
+| Preview All Fitness | `npm start` |
+| Preview Tejaswini | `npm start -- --mode=prod.tejaswini` |
+| Check source and themes | `npm test && npm run lint` |
+| Check both production outputs after building | `npm run verify:builds` |
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Use http://localhost:5180/ and http://localhost:5180/admin during development. Deploy the contents of dist/<client> at the domain root. Configure the static host to serve index.html for unmatched paths so direct visits to routes like /admin/members work. The build includes a _redirects rule for compatible hosts. Rebuild after changing client configuration or environment values.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Shared backend
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Both brands use VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY from the root .env or build environment. The Nx mode selects the brand. Staff sign in with their assigned email and fixed password. The example.com addresses are login names only and cannot receive email resets. Each login belongs to one organization with one or more branch assignments. Owner access covers every branch in that organization. Session checks and database policies enforce active membership.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The owner controls pricing, settings, deletions, archiving, audit history and enabling or disabling staff. Staff can manage members, attendance, discounts, payments and reports. The public catalog publishes the club phone, address, name and active prices. Verify these values before enabling public access. Replace draft Tejaswini prices as needed before activation. Confirm UPI separately if the source settings lack that column.
 
-## Learn More
+## Database operations
 
-To learn more about Next.js, take a look at the following resources:
+The shared production schema and four account assignments are live. The historical import function was removed immediately after the initial copy. The migration files match the recorded production versions. Do not replay initial migrations against a populated project.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- Run `npm test` for local Postgres permissions and isolation tests. Regenerate database types with `npm run db:types` after changing the schema.
+- Keep operational secrets outside Vite. The ignored .env.lucky file identifies the legacy source. The ignored .env.ops file identifies the shared target. Keep the original source secret securely available for decrypting backups.
+- `node tools/backup.mjs` snapshots the legacy source only. Run `node supabase/tests/import.mjs <encrypted-file>` for a local restore rehearsal. `node tools/verify-import.mjs` compares the two databases at cutover. They are independent after migration.
+- For fresh installations only, `node tools/provision.mjs reserve` creates the configured identities. `node tools/fixed-logins.mjs` initializes unused logins and writes credentials privately under .env.handoff. `node tools/provision.mjs bind` assigns the roles and branch. Never publish the handoff folder.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## New clients
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Add matching JSON and theme folders in libs/config and libs/theme. Create an organization, default branch, counter and settings rows, then plans and separate Auth identities with organization and branch assignments. Extend the provisioning list for additional accounts. Build with the new slug. Never copy member or payment rows between clients.

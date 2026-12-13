@@ -1,0 +1,5 @@
+project_id = "fitness-clubs"
+[api]
+schemas = ["public","graphql_public","gym"]
+[auth]
+enable_signup = false

@@ -1,0 +1,11 @@
+{
+  "name": "auth",
+  "projectType": "library",
+  "sourceRoot": "libs/auth/src",
+  "tags": [
+    "scope:auth"
+  ],
+  "implicitDependencies": [
+    "api"
+  ]
+}

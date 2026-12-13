@@ -1,0 +1,49 @@
+{
+  "name": "Tejaswini Fitness",
+  "shortName": "Tejaswini Fitness",
+  "prefix": "TF",
+  "logo": "mark.svg",
+  "icon": "mark.svg",
+  "cover": "mark.svg",
+  "hero": "dumbbells",
+  "headline": [
+    "Find your",
+    "strength"
+  ],
+  "plans": [],
+  "whatsapp": "",
+  "phoneDisplay": "",
+  "email": "",
+  "address": [],
+  "mapsQuery": "",
+  "hours": [],
+  "intro": "Build a routine around strength, movement and recovery. Membership details are coming soon.",
+  "services": [
+    {
+      "title": "Strength",
+      "line": "Master a few basic lifts before adding weight.",
+      "img": "/images/deadlift.jpg"
+    },
+    {
+      "title": "Movement",
+      "line": "Mix steady cardio with short, quicker intervals.",
+      "img": "/images/cardio.jpg"
+    },
+    {
+      "title": "Nutrition",
+      "line": "Plan meals that fit your training schedule.",
+      "img": "/images/diet.jpg"
+    },
+    {
+      "title": "Recovery",
+      "line": "Leave room for rest between demanding sessions.",
+      "img": "/images/training.jpg"
+    }
+  ],
+  "benefits": [
+    "Start at your pace",
+    "Build consistency",
+    "Track progress",
+    "Make time to recover"
+  ]
+}

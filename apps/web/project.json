@@ -1,0 +1,27 @@
+{
+  "name": "web",
+  "projectType": "application",
+  "sourceRoot": "apps/web/src",
+  "tags": [
+    "scope:app"
+  ],
+  "implicitDependencies": [
+    "config",
+    "theme",
+    "modules",
+    "auth",
+    "api",
+    "ui"
+  ],
+  "targets": {
+    "build": {
+      "command": "tsc -b apps/web && vite build apps/web"
+    },
+    "serve": {
+      "command": "vite apps/web"
+    },
+    "preview": {
+      "command": "vite preview apps/web"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "theme",
+  "projectType": "library",
+  "sourceRoot": "libs/theme/src",
+  "tags": [
+    "scope:theme"
+  ],
+  "implicitDependencies": []
+}

@@ -1,0 +1,97 @@
+@import "tailwindcss" source(".");
+@import "../../../libs/theme/src/tokens.css";
+@import "#theme-client";
+@source "../../../libs/modules/src";
+@source "../../../libs/ui/src";
+html:has(#top) { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+body:has(#top) { background: var(--color-ink); overflow-x: hidden; }
+
+@theme {
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pulse-dot: pulse-dot 1.8s ease-in-out infinite;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pulse-dot {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb,var(--color-lime) 55%,transparent); }
+    50% { box-shadow: 0 0 0 6px color-mix(in srgb,var(--color-lime) 0%,transparent); }
+  }
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--color-primary) 12%, transparent), transparent 55%), var(--color-ink);
+    color: var(--color-copy);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  ::selection { background: color-mix(in srgb,var(--color-primary) 45%,transparent); }
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; }
+}
+
+@layer components {
+  .text-chrome {
+    background: linear-gradient(180deg, var(--color-white) 0%, var(--color-silver) 48%, var(--color-mute) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .panel {
+    position: relative;
+    background: linear-gradient(180deg, color-mix(in srgb,var(--color-white) 2.5%,transparent), transparent 40%), var(--color-coal);
+    border: 1px solid var(--color-line-soft);
+    border-radius: min(22px, var(--club-radius));
+  }
+  .panel-hairline::before {
+    content: "";
+    position: absolute;
+    inset: 0 18px auto 18px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb,var(--color-white) 12%,transparent), transparent);
+  }
+  .grain { position: relative; isolation: isolate; }
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    opacity: 0.05;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .knurl {
+    background-image: repeating-linear-gradient(135deg, color-mix(in srgb,var(--color-white) 3.5%,transparent) 0 2px, transparent 2px 7px);
+  }
+  .label-caps {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    font-size: 11px;
+    color: var(--color-mute);
+  }
+}
+
+@media print {
+  @page { size: A5 portrait; margin: 0; }
+  body { background: var(--color-white) !important; }
+  .no-print { display: none !important; }
+}
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marquee 28s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee { animation: none; }
+  html:has(#top) { scroll-behavior: auto; }
+}

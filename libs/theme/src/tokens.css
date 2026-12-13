@@ -1,0 +1,39 @@
+@theme static {
+  --color-danger: #ff7081;
+  --color-receipt-due: #ae2037;
+  --color-silver: #d9dde2;
+  --color-mute: #8d949d;
+  --color-dim: #5f666f;
+  --color-lime: #8fd16a;
+  --color-amber: #f2b33d;
+  --color-sky: #66b8f2;
+  --color-black: #000000;
+  --color-white: #ffffff;
+  --color-copy: #eceef1;
+  --color-whatsapp: #25D366;
+  --color-chart-upi: #4f9fe0;
+  --color-receipt-ink: #111;
+  --color-receipt-muted: #555b63;
+  --color-receipt-border: #e3e6ea;
+  --color-receipt-line: #d5d9de;
+  --color-receipt-paper: #f4f5f7;
+  --color-receipt-paid: #2f7d32;
+  --color-receipt-label: #8a9098;
+  --color-receipt-note: #6b7078;
+  --color-expired: #4a5058;
+  --color-scrollbar: #343a41;
+  --color-hover: #2e343b;
+  --color-hover-line: #3c434b;
+  --color-avatar-a: #2a3037;
+  --color-avatar-b: #3b434c;
+  --color-avatar-c: #3a2530;
+  --color-avatar-d: #5a2f40;
+  --color-avatar-e: #26323a;
+  --color-avatar-f: #2f4450;
+}
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Oswald Variable", "Impact", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
