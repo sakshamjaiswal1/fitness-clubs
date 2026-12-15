@@ -1,14 +1,27 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { AlarmClock, ArrowDownRight, ArrowUpRight, DoorOpen, Hourglass, Printer, Receipt, UserPlus, UserX } from 'lucide-react'
+import { AlarmClock, ArrowDownRight, ArrowUpRight, DoorOpen, Hourglass, Printer, Receipt, Sparkles, UserPlus, UserX } from 'lucide-react'
+import { useAuth } from '@clubs/auth/src/access'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Empty, PlateAvatar, SectionTitle, Skeleton } from '@/components/ui'
 import { CollectionsChart, SERIES, VisitsChart } from '@/components/charts'
 import { MemberDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
 import { MessageButtons } from '@/components/MessageButtons'
 import { feeReminderText, missedGymText } from '@/lib/messaging'
-import { useDailyVisits, useDues, useMembers, useMonthlyCollections, useRecentPayments, useSettings, useTodayAttendance, type DueRow } from '@/lib/queries'
+import {
+  useDailyVisits,
+  useDues,
+  useLeads,
+  useMembers,
+  useMonthlyCollections,
+  useMonthlyExpenses,
+  usePlans,
+  useRecentPayments,
+  useSettings,
+  useTodayAttendance,
+  type DueRow,
+} from '@/lib/queries'
 import { daysBetween, fmtDate, inr, istDateOf, todayISO } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -51,11 +64,15 @@ function Row({ to, children }: { to: string; children: ReactNode }) {
 }
 
 export default function Dashboard() {
+  const { owner } = useAuth()
   const members = useMembers()
   const today = useTodayAttendance()
   const dues = useDues()
+  const leads = useLeads()
+  const plansQuery = usePlans()
   const visits = useDailyVisits(30)
   const collections = useMonthlyCollections(6)
+  const monthlyExp = useMonthlyExpenses(6, owner)
   const payments = useRecentPayments(7)
   const settings = useSettings()
 
@@ -80,10 +97,22 @@ export default function Dashboard() {
       new: list.filter((m) => m.status === 'new').length,
     }
     const live = list.filter((m) => m.status === 'active' || m.status === 'expiring')
-    const plans = {
-      complete: live.filter((m) => m.plan_id === 'complete').length,
-      strength: live.filter((m) => m.plan_id === 'strength').length,
-    }
+    const activePlans = (plansQuery.data ?? []).filter((p) => p.active)
+    const planSplit =
+      activePlans.length > 0
+        ? activePlans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            count: live.filter((m) => m.plan_id === p.id).length,
+          }))
+        : Array.from(
+            live.reduce((acc, m) => {
+              const key = m.plan_id ?? 'other'
+              const prev = acc.get(key)
+              acc.set(key, { id: key, name: m.plan_name ?? key, count: (prev?.count ?? 0) + 1 })
+              return acc
+            }, new Map<string, { id: string; name: string; count: number }>()),
+          ).map(([, v]) => v)
     const missed = live
       .map((m) => {
         const daysMissed = m.last_check_in ? daysBetween(istDateOf(m.last_check_in), t) : null
@@ -93,12 +122,14 @@ export default function Dashboard() {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .sort((a, b) => b.sortDays - a.sortDays)
-    return { total: list.length, active, joined, expiring, byStatus, plans, missed }
-  }, [members.data, t])
+    return { total: list.length, active, joined, expiring, byStatus, planSplit, missed }
+  }, [members.data, plansQuery.data, t])
 
   const overdue = (dues.data ?? []).filter((d) => d.fee_status === 'overdue' && !d.members.archived)
   const overdueSum = overdue.reduce((s, d) => s + d.balance, 0)
   const thisMonth = collections.data?.find((c) => c.month === monthKey)?.total ?? 0
+  const thisMonthExp = monthlyExp.data?.find((e) => e.month === monthKey)?.total ?? 0
+  const newLeadCount = (leads.data ?? []).filter((l) => l.status === 'new').length
   const lastKey = format(new Date(parseISO(t).getFullYear(), parseISO(t).getMonth() - 1, 1), 'yyyy-MM-dd')
   const lastMonth = collections.data?.find((c) => c.month === lastKey)?.total ?? 0
   const dayOfMonth = parseISO(t).getDate()
@@ -115,6 +146,14 @@ export default function Dashboard() {
         title="Dashboard"
         actions={
           <>
+            {newLeadCount > 0 && (
+              <Link to="/admin/leads">
+                <Button variant="outline">
+                  <Sparkles className="size-4 text-sky" />
+                  {newLeadCount} new {newLeadCount === 1 ? 'lead' : 'leads'}
+                </Button>
+              </Link>
+            )}
             <Link to="/admin/check-in">
               <Button variant="outline">
                 <DoorOpen className="size-4" />
@@ -157,7 +196,11 @@ export default function Dashboard() {
               label={`Collected · ${format(parseISO(t), 'MMM')}`}
               value={inr(thisMonth)}
               foot={
-                pace === null ? (
+                owner && thisMonthExp > 0 ? (
+                  <span className="inline-flex items-center gap-1">
+                    Net <span className={thisMonth - thisMonthExp >= 0 ? 'text-lime' : 'text-ember'}>{inr(thisMonth - thisMonthExp)}</span> · Exp {inr(thisMonthExp)}
+                  </span>
+                ) : pace === null ? (
                   `Day ${dayOfMonth}`
                 ) : (
                   <span className="inline-flex items-center gap-1">
@@ -234,18 +277,13 @@ export default function Dashboard() {
           </div>
           <div className="mt-4 border-t border-line-soft pt-4">
             <div className="label-caps mb-2.5">Plan split</div>
-            {(
-              [
-                ['Complete', stats.plans.complete],
-                ['Strength', stats.plans.strength],
-              ] as const
-            ).map(([l, n]) => {
-              const pct = stats.active ? Math.round((n / stats.active) * 100) : 0
+            {stats.planSplit.map((p) => {
+              const pct = stats.active ? Math.round((p.count / stats.active) * 100) : 0
               return (
-                <div key={l} className="mb-2 last:mb-0">
+                <div key={p.id} className="mb-2 last:mb-0">
                   <div className="mb-1 flex justify-between text-[12.5px]">
-                    <span className="text-silver">{l}</span>
-                    <span className="num font-mono text-mute">{n} · {pct}%</span>
+                    <span className="truncate text-silver">{p.name}</span>
+                    <span className="num shrink-0 font-mono text-mute">{p.count} · {pct}%</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-ink">
                     <div className="h-full rounded-full bg-gradient-to-r from-primary-deep to-ember" style={{ width: `${pct}%` }} />
@@ -310,16 +348,19 @@ export default function Dashboard() {
                     <MessageButtons
                       phone={d.members.phone}
                       context="fee reminder"
-                      text={feeReminderText({
-                        memberName: d.members.full_name,
-                        planName: d.plan_name,
-                        months: d.months,
-                        balance: d.balance,
-                        dueDate: d.due_date,
-                        feeStatus: d.fee_status,
-                        gymName: settings.data?.gym_name,
-                        upiId: settings.data?.upi_id,
-                      })}
+                      getText={(lang) =>
+                        feeReminderText({
+                          memberName: d.members.full_name,
+                          planName: d.plan_name,
+                          months: d.months,
+                          balance: d.balance,
+                          dueDate: d.due_date,
+                          feeStatus: d.fee_status,
+                          gymName: settings.data?.gym_name,
+                          upiId: settings.data?.upi_id,
+                          lang,
+                        })
+                      }
                     />
                     <Button size="sm" variant="subtle" onClick={() => setPayFor(d)}>Collect</Button>
                   </div>
@@ -348,7 +389,7 @@ export default function Dashboard() {
                   <MessageButtons
                     phone={m.phone}
                     context="missed gym message"
-                    text={missedGymText({ memberName: m.full_name, daysMissed, gymName: settings.data?.gym_name })}
+                    getText={(lang) => missedGymText({ memberName: m.full_name, daysMissed, gymName: settings.data?.gym_name, lang })}
                   />
                 </div>
               ))

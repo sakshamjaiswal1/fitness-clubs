@@ -16,7 +16,7 @@ for (const club of clients) {
   keys ??= tokens
   assert.deepEqual(tokens, keys, club.id + ' theme contract')
   for (const file of [club.logo, club.icon, club.cover, 'campaign.jpg']) assert(existsSync(theme + '/' + file), file)
-  assert.deepEqual([...club.design.order].sort(), ['gallery', 'plans', 'services', 'ticker', 'visit', 'why'])
+  assert.deepEqual([...club.design.order].sort(), ['gallery', 'lab', 'plans', 'services', 'ticker', 'visit', 'why', 'zones'])
   assert(['studio', 'arena'].includes(club.design.layout))
   assert(club.services.length > 0)
   if (club.coaching) assert(existsSync('apps/web/public' + club.coaching.image))

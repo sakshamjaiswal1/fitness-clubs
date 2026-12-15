@@ -5,15 +5,34 @@ import { addDaysISO, istDayStart, todayISO } from './format'
 import type {
   Attendance,
   DailyVisits,
+  Expense,
+  ExpenseCategory,
+  ExpenseMethod,
+  Gender,
+  HourlyAttendance,
+  Lead,
+  LeadSource,
+  LeadStatus,
   Member,
+  MemberMetric,
   MemberOverview,
+  MemberProgram,
+  MembershipFreeze,
   MembershipStatus,
   MonthlyCollection,
+  MonthlyExpense,
   Payment,
   PayMethod,
   Plan,
+  PreferredSlot,
+  ProgramBlock,
+  ProgramKind,
+  ProgramLevel,
+  ProgramTemplate,
   Settings,
+  Trainer,
 } from './types'
+import type { FitnessGoal } from '@config/fitnessMath'
 
 const unwrap = <T>(res: { data: T | null; error: { message: string } | null }): T => {
   if (res.error) throw new Error(res.error.message)
@@ -369,4 +388,299 @@ export const useDirectory = (needle: string, category: string, page_no: number) 
       unwrap<{ counts: Record<string, number>; total: number; rows: MemberOverview[] }>(
         await supabase.rpc('directory', { needle, category, page_no }),
       ),
+  })
+
+/* ---------- Leads & Trials CRM ---------- */
+
+export const useLeads = () =>
+  useQuery({
+    queryKey: ['leads'],
+    queryFn: async () =>
+      unwrap<Lead[]>(await supabase.from('leads').select('*').order('created_at', { ascending: false })),
+  })
+
+export interface LeadInput {
+  full_name: string
+  phone: string
+  goal: FitnessGoal
+  preferred_slot: PreferredSlot
+  interested_plan: string | null
+  source: LeadSource
+  status: LeadStatus
+  follow_up_on: string | null
+  notes: string | null
+}
+
+export const useSaveLead = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, values }: { id?: string; values: Partial<LeadInput> }) => {
+      const payload = id ? { ...values, updated_at: new Date().toISOString() } : values
+      const q = id
+        ? supabase.from('leads').update(payload).eq('id', id).select().single()
+        : supabase.from('leads').insert(payload).select().single()
+      return unwrap<Lead>(await q)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteLead = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('leads').delete().eq('id', id).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+export const useConvertLead = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ leadId, gender = 'male' }: { leadId: string; gender?: Gender }) =>
+      unwrap<{ lead_id: string; member_id: string; member_no?: number; already_converted: boolean }>(
+        await supabase.rpc('convert_lead', { p_lead_id: leadId, p_gender: gender }),
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+/* ---------- Body Metrics & Lift PRs ---------- */
+
+export const useMemberMetrics = (memberId: string | undefined) =>
+  useQuery({
+    queryKey: ['member_metrics', memberId],
+    enabled: !!memberId,
+    queryFn: async () =>
+      unwrap<MemberMetric[]>(
+        await supabase
+          .from('member_metrics')
+          .select('*')
+          .eq('member_id', memberId!)
+          .order('recorded_on', { ascending: false })
+          .order('created_at', { ascending: false }),
+      ),
+  })
+
+export interface MetricInput {
+  member_id: string
+  recorded_on: string
+  weight_kg: number | null
+  height_cm: number | null
+  body_fat_pct: number | null
+  chest_cm: number | null
+  waist_cm: number | null
+  arms_cm: number | null
+  thighs_cm: number | null
+  bench_kg: number | null
+  squat_kg: number | null
+  deadlift_kg: number | null
+  notes: string | null
+}
+
+export const useSaveMetric = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (values: MetricInput) =>
+      unwrap<MemberMetric>(await supabase.from('member_metrics').insert(values).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteMetric = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('member_metrics').delete().eq('id', id).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+/* ---------- Trainers & Workout / Diet Programs ---------- */
+
+export const useTrainers = () =>
+  useQuery({
+    queryKey: ['trainers'],
+    queryFn: async () => unwrap<Trainer[]>(await supabase.from('trainers').select('*').order('full_name')),
+  })
+
+export const useSaveTrainer = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({
+      id,
+      values,
+    }: {
+      id?: string
+      values: { full_name: string; phone: string; specialty: string; active: boolean }
+    }) => {
+      const q = id
+        ? supabase.from('trainers').update(values).eq('id', id).select().single()
+        : supabase.from('trainers').insert(values).select().single()
+      return unwrap<Trainer>(await q)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteTrainer = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('trainers').delete().eq('id', id).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+export const useProgramTemplates = () =>
+  useQuery({
+    queryKey: ['program_templates'],
+    queryFn: async () =>
+      unwrap<ProgramTemplate[]>(
+        await supabase.from('program_templates').select('*').order('kind').order('created_at', { ascending: false }),
+      ),
+  })
+
+export interface ProgramTemplateInput {
+  kind: ProgramKind
+  title: string
+  goal: FitnessGoal
+  level: ProgramLevel
+  summary: string
+  schedule: ProgramBlock[]
+  active: boolean
+}
+
+export const useSaveProgramTemplate = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, values }: { id?: string; values: ProgramTemplateInput }) => {
+      const q = id
+        ? supabase.from('program_templates').update(values).eq('id', id).select().single()
+        : supabase.from('program_templates').insert(values).select().single()
+      return unwrap<ProgramTemplate>(await q)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteProgramTemplate = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await supabase.from('program_templates').delete().eq('id', id).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+export const useMemberPrograms = (memberId: string | undefined) =>
+  useQuery({
+    queryKey: ['member_programs', memberId],
+    enabled: !!memberId,
+    queryFn: async () =>
+      unwrap<MemberProgram[]>(
+        await supabase
+          .from('member_programs')
+          .select('*, trainers(id, full_name, specialty)')
+          .eq('member_id', memberId!)
+          .order('created_at', { ascending: false }),
+      ),
+  })
+
+export const useAssignMemberProgram = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (values: {
+      member_id: string
+      template_id: string | null
+      trainer_id: string | null
+      kind: ProgramKind
+      title: string
+      schedule: ProgramBlock[]
+      notes: string | null
+    }) => unwrap<MemberProgram>(await supabase.from('member_programs').insert(values).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteMemberProgram = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await supabase.from('member_programs').delete().eq('id', id).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+/* ---------- Expenses & Profit Ledger (Owner-only) ---------- */
+
+export const useExpenses = (enabled = true) =>
+  useQuery({
+    queryKey: ['expenses'],
+    enabled,
+    queryFn: async () =>
+      unwrap<Expense[]>(await supabase.from('expenses').select('*').order('spent_on', { ascending: false }).limit(200)),
+  })
+
+export const useMonthlyExpenses = (months = 6, enabled = true) =>
+  useQuery({
+    queryKey: ['monthly_expenses', months],
+    enabled,
+    queryFn: async () =>
+      unwrap<MonthlyExpense[]>(
+        await supabase.from('monthly_expenses').select('*').order('month', { ascending: false }).limit(months),
+      ),
+  })
+
+export const useSaveExpense = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (values: {
+      category: ExpenseCategory
+      title: string
+      amount: number
+      spent_on: string
+      method: ExpenseMethod
+      note: string | null
+    }) => unwrap<Expense>(await supabase.from('expenses').insert(values).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteExpense = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('expenses').delete().eq('id', id).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+/* ---------- Membership Freeze & Peak Hours ---------- */
+
+export const useMemberFreezes = (memberId: string | undefined) =>
+  useQuery({
+    queryKey: ['membership_freezes', memberId],
+    enabled: !!memberId,
+    queryFn: async () =>
+      unwrap<MembershipFreeze[]>(
+        await supabase
+          .from('membership_freezes')
+          .select('*')
+          .eq('member_id', memberId!)
+          .order('created_at', { ascending: false }),
+      ),
+  })
+
+export const useFreezeMembership = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ membershipId, days, reason }: { membershipId: string; days: number; reason: string }) =>
+      unwrap<{ membership_id: string; old_end_date: string; new_end_date: string; days: number }>(
+        await supabase.rpc('freeze_membership', { p_membership_id: membershipId, p_days: days, p_reason: reason }),
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export const useHourlyAttendance = () =>
+  useQuery({
+    queryKey: ['hourly_attendance'],
+    queryFn: async () => unwrap<HourlyAttendance[]>(await supabase.from('hourly_attendance').select('*')),
   })

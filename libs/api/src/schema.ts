@@ -33,6 +33,60 @@ export interface GymRows {
     visits: number | null
     members: number | null
   }
+  expenses: {
+    organization_id: string
+    branch_id: string
+    id: string
+    category: string
+    title: string
+    amount: number
+    spent_on: string
+    method: string
+    note: string | null
+    created_at: string
+  }
+  hourly_attendance: {
+    organization_id: string | null
+    dow: number | null
+    hour: number | null
+    visits: number | null
+  }
+  leads: {
+    organization_id: string
+    branch_id: string
+    id: string
+    full_name: string
+    phone: string
+    goal: string
+    preferred_slot: string
+    interested_plan: string | null
+    source: string
+    status: string
+    follow_up_on: string | null
+    notes: string | null
+    converted_member_id: string | null
+    created_at: string
+    updated_at: string
+  }
+  member_metrics: {
+    organization_id: string
+    branch_id: string
+    id: string
+    member_id: string
+    recorded_on: string
+    weight_kg: number | null
+    height_cm: number | null
+    body_fat_pct: number | null
+    chest_cm: number | null
+    waist_cm: number | null
+    arms_cm: number | null
+    thighs_cm: number | null
+    bench_kg: number | null
+    squat_kg: number | null
+    deadlift_kg: number | null
+    notes: string | null
+    created_at: string
+  }
   member_overview: {
     organization_id: string | null
     branch_id: string | null
@@ -61,6 +115,21 @@ export interface GymRows {
     status: string | null
     last_check_in: string | null
   }
+  member_programs: {
+    organization_id: string
+    branch_id: string
+    id: string
+    member_id: string
+    template_id: string | null
+    trainer_id: string | null
+    kind: string
+    title: string
+    schedule: unknown
+    assigned_on: string
+    notes: string | null
+    active: boolean
+    created_at: string
+  }
   members: {
     organization_id: string
     branch_id: string
@@ -74,6 +143,19 @@ export interface GymRows {
     joined_on: string
     notes: string | null
     archived: boolean
+    created_at: string
+  }
+  membership_freezes: {
+    organization_id: string
+    branch_id: string
+    id: string
+    membership_id: string
+    member_id: string
+    days: number
+    old_end_date: string
+    new_end_date: string
+    reason: string
+    created_by: string | null
     created_at: string
   }
   membership_status: {
@@ -127,6 +209,12 @@ export interface GymRows {
     other: number | null
     payments: number | null
   }
+  monthly_expenses: {
+    organization_id: string | null
+    month: string | null
+    total: number | null
+    entries: number | null
+  }
   number_counters: {
     organization_id: string
     member_no: number
@@ -169,6 +257,18 @@ export interface GymRows {
     sort: number
     active: boolean
   }
+  program_templates: {
+    organization_id: string
+    id: string
+    kind: string
+    title: string
+    goal: string
+    level: string
+    summary: string
+    schedule: unknown
+    active: boolean
+    created_at: string
+  }
   sale_requests: {
     organization_id: string
     request_id: string
@@ -186,5 +286,14 @@ export interface GymRows {
     upi_id: string
     updated_at: string
     website: unknown
+  }
+  trainers: {
+    organization_id: string
+    id: string
+    full_name: string
+    phone: string
+    specialty: string
+    active: boolean
+    created_at: string
   }
 }

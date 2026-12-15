@@ -14,6 +14,7 @@ import {
   type MemberInput,
 } from '@/lib/queries'
 import { addDaysISO, addMonthsISO, durationLabel, fmtDate, inr, todayISO } from '@/lib/format'
+import { normalizeIndianPhone, validatePersonName, validatePhone, validateSafeText } from '@/lib/validation'
 import type { Member, MembershipStatus, PayMethod } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -76,11 +77,20 @@ export function MemberDialog({
   const gender = watch('gender')
 
   const onSubmit = handleSubmit(async (values) => {
+    const err =
+      validatePersonName(values.full_name) ??
+      validatePhone(values.phone) ??
+      validateSafeText(values.address, 240, 'Address') ??
+      validateSafeText(values.notes, 500, 'Notes')
+    if (err) {
+      toast.error(err)
+      return
+    }
     try {
       const clean: MemberInput = {
         ...values,
         full_name: values.full_name.trim().replace(/\s+/g, ' '),
-        phone: values.phone.replace(/\D/g, '').slice(-10),
+        phone: normalizeIndianPhone(values.phone),
         dob: values.dob || null,
         address: values.address?.trim() || null,
         notes: values.notes?.trim() || null,
@@ -202,7 +212,12 @@ export function MembershipDialog({
   useEffect(() => {
     if (!open) return
     setRequestId(crypto.randomUUID())
-    setPlanId(latest?.plan_id ?? 'complete')
+    const active = plans?.filter((p) => p.active) ?? []
+    const preferred =
+      latest?.plan_id && active.some((p) => p.id === latest.plan_id)
+        ? latest.plan_id
+        : active[0]?.id ?? latest?.plan_id ?? 'complete'
+    setPlanId(preferred)
     setMonths(latest?.months ?? 1)
     setStart(latest && latest.validity !== 'expired' ? latest.end_date : todayISO())
     setDiscount('')
@@ -210,7 +225,7 @@ export function MembershipDialog({
     setPayTouched(false)
     setMethod('cash')
     setNote('')
-  }, [open, latest, isFirst])
+  }, [open, latest, isFirst, plans])
 
   const plan = plans?.find((p) => p.id === planId && p.active)
   const base = (plan?.monthly_price ?? 0) * months
@@ -445,18 +460,22 @@ export function PaymentDialog({
               <span className="label-caps">Send reminder</span>
               <MessageButtons
                 variant="labeled"
+                showLangToggle
                 phone={memberPhone}
                 context="fee reminder"
-                text={feeReminderText({
-                  memberName,
-                  planName: membership.plan_name,
-                  months: membership.months,
-                  balance: membership.balance,
-                  dueDate: membership.due_date,
-                  feeStatus: membership.fee_status,
-                  gymName: settings?.gym_name,
-                  upiId: settings?.upi_id,
-                })}
+                getText={(lang) =>
+                  feeReminderText({
+                    memberName,
+                    planName: membership.plan_name,
+                    months: membership.months,
+                    balance: membership.balance,
+                    dueDate: membership.due_date,
+                    feeStatus: membership.fee_status,
+                    gymName: settings?.gym_name,
+                    upiId: settings?.upi_id,
+                    lang,
+                  })
+                }
               />
             </div>
           )}

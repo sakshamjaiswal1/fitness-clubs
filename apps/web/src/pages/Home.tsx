@@ -1,13 +1,17 @@
 import Visit from '@modules/components/Visit'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, ArrowUp, Check, ChevronDown, Pause, Play } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, ArrowUp, Check, ChevronDown, Pause, Play, Sparkles } from 'lucide-react'
 import { MotionConfig, useReducedMotion } from 'framer-motion'
 import { useCatalog } from '@clubs/api/src/catalog'
 import Navbar from '@modules/components/Navbar'
 import { Brand } from '@modules/components/Brand'
 import Pulse from '@modules/components/Pulse'
 import Plate from '@modules/components/Plate'
+import BarbellLab3D from '@modules/components/BarbellLab3D'
+import BodyZone3D from '@modules/components/BodyZone3D'
+import GoalPassLab from '@modules/components/GoalPassLab'
+import TrialModal, { type TrialPreset } from '@modules/components/TrialModal'
 import Pricing from '@modules/components/Pricing'
 import WhatsAppIcon from '@modules/components/WhatsAppIcon'
 import { formatINR } from '@config/site'
@@ -84,9 +88,16 @@ function Training({ site, studio }: Pick<Catalog, 'site'> & { studio: boolean })
 export function Landing({ catalog, design, preview }: { catalog: Catalog; design: Website; preview?: () => void }) {
   const { site, plans } = catalog
   const [paused, pause] = useState(false)
+  const [trialOpen, setTrialOpen] = useState(false)
+  const [trialPreset, setTrialPreset] = useState<TrialPreset | null>(null)
   const reduce = useReducedMotion()
   const motion = design.motion && !reduce && !paused
   const studio = design.layout === 'studio'
+  const showTrial = design.showTrial !== false
+  const openTrial = (preset?: TrialPreset) => {
+    setTrialPreset(preset ?? null)
+    setTrialOpen(true)
+  }
   const order = design.order.filter(
     (id) =>
       !design.hidden.includes(id) &&
@@ -132,6 +143,12 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
         <Training site={site} studio={studio} />
       </>
     ),
+    zones: (
+      <>
+        {title('Interactive 3D guide', studio ? 'Explore every zone.' : 'Target every muscle.')}
+        <BodyZone3D motion={motion} onBookTrial={showTrial ? (p) => openTrial(p) : undefined} />
+      </>
+    ),
     why: (
       <div className="club-why">
         <div>
@@ -152,6 +169,18 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
         )}
       </div>
     ),
+    lab: (
+      <div className="club-lab-stack">
+        {title('3D Strength lab & calculator', studio ? 'Load the bar. Plan your goal.' : 'Test your lift. Build your pass.')}
+        <BarbellLab3D motion={motion} />
+        <GoalPassLab
+          site={site}
+          plans={plans}
+          motion={motion}
+          onClaimTrial={showTrial ? (p) => openTrial(p) : undefined}
+        />
+      </div>
+    ),
     plans: (
       <>
         {title(
@@ -159,7 +188,11 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
           plans.length === 1 ? 'Train your way.' : plans.length ? 'Choose your plan.' : 'Memberships coming soon.',
         )}
         {plans.length ? (
-          <Pricing site={{ ...site, whatsapp: chat ? site.whatsapp : '' }} plans={plans} />
+          <Pricing
+            site={{ ...site, whatsapp: chat ? site.whatsapp : '' }}
+            plans={plans}
+            onBookTrial={showTrial ? (p) => openTrial(p) : undefined}
+          />
         ) : (
           <p>Plans and prices will appear here when the club opens registration.</p>
         )}
@@ -228,12 +261,19 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
                       <ArrowUpRight size={21} />
                     </a>
                   )}
+                  {showTrial && (
+                    <button type="button" className="club-secondary" onClick={() => openTrial()}>
+                      <Sparkles size={17} />
+                      Book free trial
+                    </button>
+                  )}
                   {chat ? (
                     <a className="club-secondary" href={contact}>
                       <WhatsAppIcon className="size-5" />
                       WhatsApp us
                     </a>
                   ) : (
+                    !showTrial &&
                     links.includes('services') &&
                     first !== 'services' && (
                       <a className="club-secondary" href="#services">
@@ -297,6 +337,14 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
             </div>
           </div>
         </footer>
+        <TrialModal
+          open={trialOpen}
+          onClose={() => setTrialOpen(false)}
+          preset={trialPreset}
+          site={site}
+          chat={chat}
+          preview={Boolean(preview)}
+        />
       </div>
     </MotionConfig>
   )

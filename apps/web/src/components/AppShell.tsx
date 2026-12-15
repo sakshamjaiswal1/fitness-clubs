@@ -1,18 +1,34 @@
 import { useAuth } from '@clubs/auth/src/access'
 import client from '#client'
 import * as RDialog from '@radix-ui/react-dialog'
-import { Globe, LayoutGrid, LogOut, Menu, Settings, Users, X, IndianRupee, DoorOpen } from 'lucide-react'
+import {
+  DoorOpen,
+  Dumbbell,
+  Globe,
+  IndianRupee,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Search,
+  Settings,
+  Sparkles,
+  Users,
+  X,
+} from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { supabase } from '@clubs/api/src/supabase'
-import { useDues, useTodayAttendance } from '@/lib/queries'
+import { CommandPalette } from '@/components/CommandPalette'
+import { useDues, useLeads, useTodayAttendance } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const nav = [
   { to: '/admin', label: 'Dashboard', icon: LayoutGrid, end: true },
+  { to: '/admin/leads', label: 'Leads', icon: Sparkles, badge: 'leads' as const },
   { to: '/admin/members', label: 'Members', icon: Users },
   { to: '/admin/fees', label: 'Fees', icon: IndianRupee, badge: 'overdue' as const },
   { to: '/admin/check-in', label: 'Check-in', icon: DoorOpen, badge: 'floor' as const },
+  { to: '/admin/programs', label: 'Programs', icon: Dumbbell },
   { to: '/admin/website', label: 'Website', icon: Globe, ownerOnly: true },
   { ownerOnly: true, to: '/admin/settings', label: 'Settings', icon: Settings },
 ]
@@ -42,15 +58,17 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const { owner } = useAuth()
   const { data: dues } = useDues()
   const { data: today } = useTodayAttendance()
+  const { data: leads } = useLeads()
   const overdue = dues?.filter((d) => d.fee_status === 'overdue' && !d.members.archived).length ?? 0
   const floor = today?.filter((a) => !a.check_out).length ?? 0
+  const newLeads = leads?.filter((l) => l.status === 'new').length ?? 0
 
   return (
     <nav className="flex flex-col gap-1">
       {nav
         .filter((item) => owner || !item.ownerOnly)
         .map(({ to, label, icon: Icon, end, badge }) => {
-          const count = badge === 'overdue' ? overdue : badge === 'floor' ? floor : 0
+          const count = badge === 'overdue' ? overdue : badge === 'floor' ? floor : badge === 'leads' ? newLeads : 0
           return (
             <NavLink
               key={to}
@@ -84,7 +102,11 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
                     <span
                       className={cn(
                         'num grid h-5 min-w-5 place-items-center rounded-md px-1.5 font-mono text-[11px]',
-                        badge === 'overdue' ? 'bg-primary/20 text-ember' : 'bg-lime/15 text-lime',
+                        badge === 'overdue'
+                          ? 'bg-primary/20 text-ember'
+                          : badge === 'leads'
+                            ? 'bg-sky/15 text-sky'
+                            : 'bg-lime/15 text-lime',
                       )}
                     >
                       {count}
@@ -113,6 +135,7 @@ function SignOut() {
 
 export default function AppShell() {
   const [open, setOpen] = useState(false)
+  const [cmdOpen, setCmdOpen] = useState(false)
   const { pathname } = useLocation()
 
   return (
@@ -123,6 +146,17 @@ export default function AppShell() {
           <Wordmark />
         </div>
         <div className="mx-5 h-px bg-gradient-to-r from-line via-line to-transparent" />
+        <div className="px-3 pt-3">
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            className="flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-xl border border-line-soft bg-ink/70 px-3 text-[13px] text-mute transition-colors hover:border-hover-line hover:text-silver"
+          >
+            <Search className="size-3.5 text-dim" />
+            <span className="flex-1 text-left">Quick search…</span>
+            <kbd className="rounded bg-steel px-1.5 py-0.5 font-mono text-[10px] text-dim">⌘K</kbd>
+          </button>
+        </div>
         <div className="flex min-h-0 flex-1 flex-col justify-between overflow-y-auto p-3">
           <NavItems />
           <SignOut />
@@ -131,9 +165,18 @@ export default function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* mobile bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line-soft bg-coal/90 px-3 backdrop-blur lg:hidden">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line-soft bg-coal/90 px-3 backdrop-blur lg:hidden">
           <Wordmark compact />
-          <RDialog.Root open={open} onOpenChange={setOpen}>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="grid size-10 cursor-pointer place-items-center rounded-xl text-silver hover:bg-white/5"
+              aria-label="Quick search"
+            >
+              <Search className="size-4" />
+            </button>
+            <RDialog.Root open={open} onOpenChange={setOpen}>
             <RDialog.Trigger asChild>
               <button
                 className="grid size-10 cursor-pointer place-items-center rounded-xl text-silver hover:bg-white/5"
@@ -167,6 +210,7 @@ export default function AppShell() {
               </RDialog.Content>
             </RDialog.Portal>
           </RDialog.Root>
+          </div>
         </header>
 
         <main key={pathname} className="min-h-0 flex-1 overflow-y-auto">
@@ -175,6 +219,7 @@ export default function AppShell() {
           </div>
         </main>
       </div>
+      <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
     </div>
   )
 }

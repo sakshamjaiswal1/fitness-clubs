@@ -72,6 +72,8 @@
     "layout": "studio",
     "order": [
       "services",
+      "zones",
+      "lab",
       "plans",
       "why",
       "gallery",

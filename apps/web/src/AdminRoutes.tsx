@@ -9,10 +9,12 @@ import { runAutoCheckout } from './lib/queries'
 import AppShell from './components/AppShell'
 import Login from './pages/Login'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const Leads = lazy(() => import('./pages/Leads'))
 const Members = lazy(() => import('./pages/Members'))
 const MemberProfile = lazy(() => import('./pages/MemberProfile'))
 const Fees = lazy(() => import('./pages/Fees'))
 const CheckIn = lazy(() => import('./pages/CheckIn'))
+const Programs = lazy(() => import('./pages/Programs'))
 const Receipt = lazy(() => import('./pages/Receipt'))
 const Website = lazy(() => import('./pages/Website'))
 const SettingsPage = lazy(() => import('./pages/Settings'))
@@ -65,10 +67,12 @@ export default function AdminRoutes() {
         <Route path="receipt/:no" element={<Receipt />} />
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
+          <Route path="leads" element={<Leads />} />
           <Route path="members" element={<Members />} />
           <Route path="members/:id" element={<MemberProfile />} />
           <Route path="fees" element={<Fees />} />
           <Route path="check-in" element={<CheckIn />} />
+          <Route path="programs" element={<Programs />} />
           {owner && <Route path="website" element={<Website />} />}
           {owner && <Route path="settings" element={<SettingsPage />} />}
         </Route>

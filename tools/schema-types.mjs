@@ -16,7 +16,15 @@ for (const table of new Set(rows.map((r) => r.table_name))) {
   output += '  ' + table + ': {\n'
   for (const col of rows.filter((r) => r.table_name === table)) {
     const type =
-      { integer: 'number', bigint: 'number', boolean: 'boolean', jsonb: 'unknown' }[col.data_type] ?? 'string'
+      {
+        integer: 'number',
+        bigint: 'number',
+        numeric: 'number',
+        real: 'number',
+        'double precision': 'number',
+        boolean: 'boolean',
+        jsonb: 'unknown',
+      }[col.data_type] ?? 'string'
     output += '    ' + col.column_name + ': ' + type + (col.is_nullable === 'YES' ? ' | null' : '') + '\n'
   }
   output += '  }\n'

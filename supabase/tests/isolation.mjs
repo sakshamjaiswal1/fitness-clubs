@@ -133,8 +133,104 @@ assert.equal(
 await login(0)
 assert((await query('select * from gym.audit_logs')).length > 0)
 await assert.rejects(db.query('select gym.set_staff_active($1,false)', [users[3].id]))
+
+// --- Gym OS Expansion Isolation & Atomic RPC Tests ---
+// 1. Public website enquiry (anon) + honeypot + tenant scoping
+await exec('set role anon')
+const [enq] = await query(
+  "select gym.submit_enquiry('all-fitness', $1::jsonb) res",
+  [JSON.stringify({ full_name: 'Rohan Sharma', phone: '9876543210', goal: 'fat_loss', preferred_slot: 'morning', interested_plan: 'Complete' })],
+)
+assert.equal(enq.res.ok, true)
+assert.equal(enq.res.duplicate, false)
+// Duplicate within 10 mins returns same id
+const [enqDup] = await query(
+  "select gym.submit_enquiry('all-fitness', $1::jsonb) res",
+  [JSON.stringify({ full_name: 'Rohan Sharma', phone: '+91 98765-43210', goal: 'fat_loss' })],
+)
+assert.equal(enqDup.res.duplicate, true)
+assert.equal(enqDup.res.id, enq.res.id)
+// Honeypot silently drops spam without creating row
+const [botEnq] = await query(
+  "select gym.submit_enquiry('all-fitness', $1::jsonb) res",
+  [JSON.stringify({ full_name: 'Spam Bot', phone: '9999999999', website_hp: 'http://spam.invalid' })],
+)
+assert.equal(botEnq.res.ok, true)
+await assert.rejects(db.query("select gym.submit_enquiry('unknown-club', $1::jsonb)", [JSON.stringify({ full_name: 'Bad', phone: '9876543210' })]))
+await assert.rejects(db.query("select gym.submit_enquiry('all-fitness', $1::jsonb)", [JSON.stringify({ full_name: 'A', phone: '123' })]))
+
+// 2. Expanded 8-section website config passes valid_website alongside legacy 6-section config
+const expandedPage = {
+  ...page,
+  showTrial: true,
+  order: ['ticker', 'services', 'zones', 'why', 'lab', 'plans', 'gallery', 'visit'],
+  hidden: ['gallery'],
+}
+await login(0)
+assert.equal((await query('update gym.settings set website=$1 returning *', [expandedPage])).length, 1)
+
+// 3. Lead visibility (only All Fitness sees Rohan; Tejaswini sees 0) & atomic conversion
+assert.equal((await query('select * from gym.leads')).length, 1)
+await login(2)
+assert.equal((await query('select * from gym.leads')).length, 0)
+await assert.rejects(db.query('select gym.convert_lead($1)', [enq.res.id]))
+
+await login(1) // AF staff can convert AF lead
+const [conv] = await query('select gym.convert_lead($1, $2) res', [enq.res.id, 'male'])
+assert.equal(conv.res.already_converted, false)
+assert.equal(conv.res.member_no, 2)
+assert.equal((await query('select status from gym.leads where id=$1', [enq.res.id]))[0].status, 'converted')
+// Staff cannot delete leads
+assert.equal((await query('delete from gym.leads returning id')).length, 0)
+
+// 4. Body metrics & programs isolation
+await query('insert into gym.member_metrics(member_id,weight_kg,height_cm,bench_kg) values($1,78.5,175,65)', [members[0].id])
+assert.equal((await query('select * from gym.member_metrics')).length, 1)
+await assert.rejects(db.query('insert into gym.member_metrics(member_id,weight_kg) values($1,70)', [members[1].id]))
+const afTemplates = await query('select * from gym.program_templates')
+assert(afTemplates.length >= 4, 'Starter templates seeded for All Fitness')
+await query('insert into gym.member_programs(member_id,template_id,kind,title,schedule) values($1,$2,$3,$4,$5)', [
+  members[0].id,
+  afTemplates[0].id,
+  afTemplates[0].kind,
+  afTemplates[0].title,
+  JSON.stringify(afTemplates[0].schedule),
+])
+assert.equal((await query('select * from gym.member_programs')).length, 1)
+
+// 5. Expenses & Trainers: owner-only governance
+await assert.rejects(db.query("insert into gym.expenses(category,title,amount) values('rent','Shop rent',15000)"))
+await assert.rejects(db.query("insert into gym.trainers(full_name,specialty) values('Coach Vikram','Strength')"))
+await login(0) // AF owner
+const [exp] = await query("insert into gym.expenses(category,title,amount) values('rent','Shop rent',15000) returning *")
+assert.equal(exp.amount, 15000)
+assert.equal((await query('select * from gym.monthly_expenses')).length, 1)
+const [tr] = await query("insert into gym.trainers(full_name,specialty) values('Coach Vikram','Strength') returning *")
+assert.equal(tr.full_name, 'Coach Vikram')
+await login(1) // AF staff cannot read owner expenses
+assert.equal((await query('select * from gym.expenses')).length, 0)
+assert.equal((await query('select * from gym.trainers')).length, 1)
+
+// 6. Membership Freeze atomic RPC + cross-org denial
+const [frozen] = await query('select gym.freeze_membership($1, 10, $2) res', [first.result.membershipId, 'Out of town'])
+assert.equal(frozen.res.days, 10)
+assert.equal((await query('select * from gym.membership_freezes')).length, 1)
+await assert.rejects(db.query('select gym.freeze_membership($1, 120, $2)', [first.result.membershipId, 'Too long']))
+
+await login(2) // Tejaswini owner cannot see AF metrics, programs, expenses, trainers, freezes, or freeze AF membership
+assert.equal((await query('select * from gym.member_metrics')).length, 0)
+assert.equal((await query('select * from gym.member_programs')).length, 0)
+assert.equal((await query('select * from gym.expenses')).length, 0)
+assert.equal((await query('select * from gym.trainers')).length, 0)
+assert.equal((await query('select * from gym.membership_freezes')).length, 0)
+await assert.rejects(db.query('select gym.freeze_membership($1, 5, $2)', [first.result.membershipId, 'Cross org']))
+
+// Verify peak-hours attendance view works and stays org-scoped
+assert((await query('select * from gym.hourly_attendance')).length >= 1)
+
+await login(0)
 await query('select gym.set_staff_active($1,false)', [users[1].id])
 await login(1)
 assert.equal((await query('select * from gym.members')).length, 0)
-console.log('Tenant, permissions, activation, pricing, receipt and rollback checks passed')
+console.log('Tenant, permissions, activation, pricing, receipt, leads, metrics, programs, expenses, freeze and rollback checks passed')
 await db.close()

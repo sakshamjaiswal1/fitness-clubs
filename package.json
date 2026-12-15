@@ -6,9 +6,14 @@
     "dev": "nx serve web",
     "start": "nx run web:preview",
     "build": "nx build web",
+    "build:all": "node tools/build-all.mjs",
+    "typecheck": "tsc -p apps/web/tsconfig.app.json --noEmit",
     "lint": "oxlint -c apps/web/.oxlintrc.json apps/web/src libs",
-    "test": "node tools/verify.mjs && node supabase/tests/isolation.mjs",
+    "audit:security": "node tools/security-scan.mjs",
+    "test:unit": "node --test --experimental-strip-types tests/*.test.mjs",
+    "test": "node tools/verify.mjs && npm run audit:security && npm run test:unit && node supabase/tests/isolation.mjs",
     "verify:builds": "node tools/verify.mjs --built",
+    "release:dry": "node tools/release-version.mjs --dry-run",
     "db:types": "node tools/schema-types.mjs"
   },
   "dependencies": {
