@@ -1831,7 +1831,9 @@
   padding-block: 12px;
   height: auto !important;
 }
+.club-header nav.club-legal-tabs,
 .club-legal-tabs {
+  position: static;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1840,7 +1842,7 @@
   border-radius: min(14px, var(--curve));
   background: color-mix(in srgb, var(--pen) 4%, transparent);
 }
-.club-legal-tabs a {
+.club nav.club-legal-tabs a {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1849,11 +1851,20 @@
   font-size: 13px;
   font-weight: 650;
   color: var(--soft);
-  transition: background 0.2s, color 0.2s;
+  transition: background 0.2s, color 0.2s, opacity 0.2s;
 }
-.club-legal-tabs a.active {
+.club nav.club-legal-tabs a:not(.active):hover {
+  color: var(--pen);
+  background: color-mix(in srgb, var(--pen) 8%, transparent);
+}
+.club nav.club-legal-tabs a.active,
+.club nav.club-legal-tabs a.active:hover,
+.club nav.club-legal-tabs a.active:focus-visible {
   background: var(--button);
   color: var(--on-button);
+}
+.club nav.club-legal-tabs a.active:hover {
+  opacity: 0.92;
 }
 .club-legal-actions {
   display: flex;
