@@ -7,9 +7,11 @@ import WhatsAppIcon from './WhatsAppIcon'
 export default function Pricing({
   plans,
   site,
+  onBookTrial,
 }: {
   plans: Plan[]
   site: { name: string; whatsapp: string; coaching?: { title: string; description: string; image: string } }
+  onBookTrial?: (preset: { plan?: string }) => void
 }) {
   const [months, setMonths] = useState<number>(1)
 
@@ -46,6 +48,14 @@ export default function Pricing({
             >
               Join on WhatsApp <ArrowUpRight size={18} />
             </a>
+          ) : onBookTrial ? (
+            <button
+              type="button"
+              className="club-button"
+              onClick={() => onBookTrial({ plan: `${plan.name} (${months} mo)` })}
+            >
+              Book Free Trial <ArrowUpRight size={18} />
+            </button>
           ) : (
             <p>Ask at the front desk to join.</p>
           )}
@@ -149,21 +159,32 @@ export default function Pricing({
                 ))}
               </ul>
 
-              {site.whatsapp && (
-                <a
-                  href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(msg)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`mt-9 flex h-13 items-center justify-center gap-2.5 rounded-full font-semibold uppercase tracking-wider transition ${
-                    p.featured
-                      ? 'bg-primary text-white hover:bg-primary-deep'
-                      : 'border border-silver/30 text-white hover:border-primary hover:bg-primary'
-                  }`}
-                >
-                  <WhatsAppIcon className="h-5 w-5" />
-                  Join on WhatsApp
-                </a>
-              )}
+              <div className="mt-9 flex flex-col gap-2.5">
+                {site.whatsapp && (
+                  <a
+                    href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(msg)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex h-13 items-center justify-center gap-2.5 rounded-full font-semibold uppercase tracking-wider transition ${
+                      p.featured
+                        ? 'bg-primary text-white hover:bg-primary-deep'
+                        : 'border border-silver/30 text-white hover:border-primary hover:bg-primary'
+                    }`}
+                  >
+                    <WhatsAppIcon className="h-5 w-5" />
+                    Join on WhatsApp
+                  </a>
+                )}
+                {onBookTrial && (
+                  <button
+                    type="button"
+                    onClick={() => onBookTrial({ plan: `${p.name} (${durationLabel})` })}
+                    className="flex h-11 items-center justify-center gap-2 rounded-full border border-line bg-ink/50 text-xs font-semibold uppercase tracking-wider text-silver transition hover:border-primary hover:text-white"
+                  >
+                    Book 1-Day Free Trial <ArrowUpRight size={15} />
+                  </button>
+                )}
+              </div>
             </div>
           )
         })}

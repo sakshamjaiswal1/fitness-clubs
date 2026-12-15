@@ -90,7 +90,9 @@
     "order": [
       "ticker",
       "services",
+      "zones",
       "why",
+      "lab",
       "plans",
       "gallery",
       "visit"

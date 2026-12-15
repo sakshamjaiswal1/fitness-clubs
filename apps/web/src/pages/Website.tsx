@@ -267,6 +267,7 @@ function Editor({ org, initial }: { org: string; initial: Design }) {
               [
                 ['showLogo', 'Logo beside club name'],
                 ['showChat', 'WhatsApp links'],
+                ['showTrial', 'Free trial & callback booking'],
                 ['motion', 'Animations and interactive 3D'],
               ] as const
             ).map(([key, label]) => (
