@@ -16,6 +16,7 @@ import {
   useMembers,
   useMonthlyCollections,
   useMonthlyExpenses,
+  usePlans,
   useRecentPayments,
   useSettings,
   useTodayAttendance,
@@ -68,6 +69,7 @@ export default function Dashboard() {
   const today = useTodayAttendance()
   const dues = useDues()
   const leads = useLeads()
+  const plansQuery = usePlans()
   const visits = useDailyVisits(30)
   const collections = useMonthlyCollections(6)
   const monthlyExp = useMonthlyExpenses(6, owner)
@@ -95,10 +97,22 @@ export default function Dashboard() {
       new: list.filter((m) => m.status === 'new').length,
     }
     const live = list.filter((m) => m.status === 'active' || m.status === 'expiring')
-    const plans = {
-      complete: live.filter((m) => m.plan_id === 'complete').length,
-      strength: live.filter((m) => m.plan_id === 'strength').length,
-    }
+    const activePlans = (plansQuery.data ?? []).filter((p) => p.active)
+    const planSplit =
+      activePlans.length > 0
+        ? activePlans.map((p) => ({
+            id: p.id,
+            name: p.name,
+            count: live.filter((m) => m.plan_id === p.id).length,
+          }))
+        : Array.from(
+            live.reduce((acc, m) => {
+              const key = m.plan_id ?? 'other'
+              const prev = acc.get(key)
+              acc.set(key, { id: key, name: m.plan_name ?? key, count: (prev?.count ?? 0) + 1 })
+              return acc
+            }, new Map<string, { id: string; name: string; count: number }>()),
+          ).map(([, v]) => v)
     const missed = live
       .map((m) => {
         const daysMissed = m.last_check_in ? daysBetween(istDateOf(m.last_check_in), t) : null
@@ -108,8 +122,8 @@ export default function Dashboard() {
       })
       .filter((x): x is NonNullable<typeof x> => x !== null)
       .sort((a, b) => b.sortDays - a.sortDays)
-    return { total: list.length, active, joined, expiring, byStatus, plans, missed }
-  }, [members.data, t])
+    return { total: list.length, active, joined, expiring, byStatus, planSplit, missed }
+  }, [members.data, plansQuery.data, t])
 
   const overdue = (dues.data ?? []).filter((d) => d.fee_status === 'overdue' && !d.members.archived)
   const overdueSum = overdue.reduce((s, d) => s + d.balance, 0)
@@ -263,18 +277,13 @@ export default function Dashboard() {
           </div>
           <div className="mt-4 border-t border-line-soft pt-4">
             <div className="label-caps mb-2.5">Plan split</div>
-            {(
-              [
-                ['Complete', stats.plans.complete],
-                ['Strength', stats.plans.strength],
-              ] as const
-            ).map(([l, n]) => {
-              const pct = stats.active ? Math.round((n / stats.active) * 100) : 0
+            {stats.planSplit.map((p) => {
+              const pct = stats.active ? Math.round((p.count / stats.active) * 100) : 0
               return (
-                <div key={l} className="mb-2 last:mb-0">
+                <div key={p.id} className="mb-2 last:mb-0">
                   <div className="mb-1 flex justify-between text-[12.5px]">
-                    <span className="text-silver">{l}</span>
-                    <span className="num font-mono text-mute">{n} · {pct}%</span>
+                    <span className="truncate text-silver">{p.name}</span>
+                    <span className="num shrink-0 font-mono text-mute">{p.count} · {pct}%</span>
                   </div>
                   <div className="h-1.5 overflow-hidden rounded-full bg-ink">
                     <div className="h-full rounded-full bg-gradient-to-r from-primary-deep to-ember" style={{ width: `${pct}%` }} />

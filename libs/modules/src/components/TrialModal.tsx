@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, Loader2, Sparkles, X } from 'lucide-react'
 import type { FitnessGoal } from '@config/fitnessMath'
-import { localReview } from '@config/website'
 import WhatsAppIcon from './WhatsAppIcon'
 
 export interface TrialPreset {
@@ -31,6 +30,7 @@ export default function TrialModal(props: {
   preset?: TrialPreset | null
   site: { name: string; shortName: string; whatsapp: string }
   chat: boolean
+  preview?: boolean
 }) {
   if (!props.open) return null
   const resetKey = `${props.preset?.name ?? ''}|${props.preset?.goal ?? ''}|${props.preset?.plan ?? ''}`
@@ -42,12 +42,14 @@ function TrialModalBody({
   preset,
   site,
   chat,
+  preview,
 }: {
   open: boolean
   onClose: () => void
   preset?: TrialPreset | null
   site: { name: string; shortName: string; whatsapp: string }
   chat: boolean
+  preview?: boolean
 }) {
   const [name, setName] = useState(preset?.name ?? '')
   const [phone, setPhone] = useState('')
@@ -99,7 +101,7 @@ function TrialModalBody({
       const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined
       const clubSlug = import.meta.env.VITE_CLUB_SLUG as string
 
-      if (url && key && !localReview) {
+      if (url && key && !preview) {
         const res = await fetch(`${url}/rest/v1/rpc/submit_enquiry`, {
           method: 'POST',
           headers: {

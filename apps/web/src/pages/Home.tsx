@@ -343,6 +343,7 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
           preset={trialPreset}
           site={site}
           chat={chat}
+          preview={Boolean(preview)}
         />
       </div>
     </MotionConfig>

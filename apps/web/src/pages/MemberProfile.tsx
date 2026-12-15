@@ -289,7 +289,7 @@ export default function MemberProfile() {
         </div>
       </section>
 
-      <div className="mt-4 inline-flex gap-1 rounded-xl border border-line-soft bg-coal p-1">
+      <div className="mt-4 flex w-full gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1 sm:inline-flex sm:w-auto">
         {(
           [
             ['overview', 'Overview', CalendarDays],
@@ -302,7 +302,7 @@ export default function MemberProfile() {
             type="button"
             onClick={() => setProfileTab(tabId)}
             className={cn(
-              'flex h-9 cursor-pointer items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors',
+              'flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
               profileTab === tabId
                 ? 'bg-iron text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-primary)_50%,transparent)]'
                 : 'text-mute hover:text-silver',
@@ -455,13 +455,21 @@ export default function MemberProfile() {
                 {x.fee_status !== 'paid' && (
                   <div className="mt-2 text-[12px] text-dim">Due {fmtDate(x.due_date)}</div>
                 )}
-                {(freezes.data ?? [])
-                  .filter((fr) => fr.membership_id === x.id)
-                  .map((fr) => (
-                    <div key={fr.id} className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-sky/10 px-2 py-0.5 text-[11px] text-sky">
-                      <Snowflake className="size-3" /> +{fr.days}d hold ({fr.reason || 'freeze'}) → {fmtDate(fr.new_end_date, 'd MMM')}
-                    </div>
-                  ))}
+                {(freezes.data ?? []).some((fr) => fr.membership_id === x.id) && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {(freezes.data ?? [])
+                      .filter((fr) => fr.membership_id === x.id)
+                      .map((fr) => (
+                        <div
+                          key={fr.id}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-sky/10 px-2 py-0.5 text-[11px] text-sky"
+                        >
+                          <Snowflake className="size-3" /> +{fr.days}d hold ({fr.reason || 'freeze'}) →{' '}
+                          {fmtDate(fr.new_end_date, 'd MMM')}
+                        </div>
+                      ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>

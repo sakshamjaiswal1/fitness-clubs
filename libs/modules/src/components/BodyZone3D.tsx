@@ -106,8 +106,8 @@ export default function BodyZone3D({
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6))
       const scene = new T.Scene()
       const camera = new T.PerspectiveCamera(34, 1, 0.1, 50)
-      camera.position.set(0, 0.45, 7.6)
-      camera.lookAt(0, 0.25, 0)
+      camera.position.set(0, 0.18, 8.9)
+      camera.lookAt(0, -0.02, 0)
 
       const styles = getComputedStyle(el)
       const token = (name: string) => styles.getPropertyValue('--' + name).trim() || styles.getPropertyValue('--color-silver').trim()
@@ -215,7 +215,9 @@ export default function BodyZone3D({
       el.appendChild(canvas)
       const resize = new ResizeObserver(() => {
         if (!el.clientWidth || !el.clientHeight) return
-        camera.aspect = el.clientWidth / el.clientHeight
+        const aspect = el.clientWidth / el.clientHeight
+        camera.aspect = aspect
+        camera.position.z = Math.max(8.8, 9.4 / Math.max(aspect, 0.78))
         camera.updateProjectionMatrix()
         renderer.setSize(el.clientWidth, el.clientHeight)
       })

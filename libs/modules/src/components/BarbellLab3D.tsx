@@ -162,7 +162,9 @@ export default function BarbellLab3D({ motion = true }: { motion?: boolean }) {
       el.appendChild(canvas)
       const resize = new ResizeObserver(() => {
         if (!el.clientWidth || !el.clientHeight) return
-        camera.aspect = el.clientWidth / el.clientHeight
+        const aspect = el.clientWidth / el.clientHeight
+        camera.aspect = aspect
+        camera.position.z = Math.max(10.2, 14.8 / Math.max(aspect, 0.72))
         camera.updateProjectionMatrix()
         renderer.setSize(el.clientWidth, el.clientHeight)
       })
@@ -284,14 +286,14 @@ export default function BarbellLab3D({ motion = true }: { motion?: boolean }) {
             <span className="lab-weight-pill">
               <Dumbbell size={15} />
               <strong>{load.actualKg} KG</strong>
-              <small>Bar 20kg + {load.actualKg - 20}kg plates</small>
+              <small>Bar 20kg + {load.actualKg - 20}kg</small>
             </span>
-            {motion && ready && (
-              <span className="lab-drag-hint">
-                <Rotate3D size={15} /> Drag 360°
-              </span>
-            )}
           </div>
+          {motion && ready && (
+            <span className="lab-drag-hint zone-hint">
+              <Rotate3D size={15} /> Drag 360°
+            </span>
+          )}
         </div>
 
         <div className="lab-loader-controls">

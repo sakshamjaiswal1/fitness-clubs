@@ -339,7 +339,7 @@ export default function CheckIn() {
         kicker={`${today.data?.length ?? 0} today`}
         title="Check-in"
         actions={
-          <div className="inline-flex gap-1 rounded-xl border border-line-soft bg-coal p-1">
+          <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1">
             {(
               [
                 ['desk', 'Desk Search', Search],
@@ -352,7 +352,7 @@ export default function CheckIn() {
                 type="button"
                 onClick={() => setParams(id === 'desk' ? {} : { m: id }, { replace: true })}
                 className={cn(
-                  'flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors',
+                  'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors',
                   mode === id
                     ? 'bg-iron text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-primary)_50%,transparent)]'
                     : 'text-mute hover:text-silver',

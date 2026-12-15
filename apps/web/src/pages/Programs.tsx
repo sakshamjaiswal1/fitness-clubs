@@ -177,7 +177,7 @@ export default function Programs() {
         }
       />
 
-      <div className="inline-flex gap-1 rounded-xl border border-line-soft bg-coal p-1">
+      <div className="flex w-full gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1 sm:inline-flex sm:w-auto">
         {(
           [
             ['workout', 'Workouts', Dumbbell],
@@ -190,7 +190,7 @@ export default function Programs() {
             type="button"
             onClick={() => setTab(id)}
             className={cn(
-              'flex h-9 cursor-pointer items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors',
+              'flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
               tab === id
                 ? 'bg-iron text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-primary)_50%,transparent)]'
                 : 'text-mute hover:text-silver',

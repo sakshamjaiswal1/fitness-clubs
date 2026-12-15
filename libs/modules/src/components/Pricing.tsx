@@ -41,24 +41,27 @@ export default function Pricing({
               </li>
             ))}
           </ul>
-          {site.whatsapp ? (
-            <a
-              className="club-button"
-              href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Hi ' + site.name + '! I would like to join for ' + months + ' month(s).')}`}
-            >
-              Join on WhatsApp <ArrowUpRight size={18} />
-            </a>
-          ) : onBookTrial ? (
-            <button
-              type="button"
-              className="club-button"
-              onClick={() => onBookTrial({ plan: `${plan.name} (${months} mo)` })}
-            >
-              Book Free Trial <ArrowUpRight size={18} />
-            </button>
-          ) : (
-            <p>Ask at the front desk to join.</p>
-          )}
+          <div className="pass-cta-row">
+            {site.whatsapp ? (
+              <a
+                className="club-button"
+                href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Hi ' + site.name + '! I would like to join for ' + months + ' month(s).')}`}
+              >
+                Join on WhatsApp <ArrowUpRight size={18} />
+              </a>
+            ) : !onBookTrial ? (
+              <p>Ask at the front desk to join.</p>
+            ) : null}
+            {onBookTrial && (
+              <button
+                type="button"
+                className={site.whatsapp ? 'pass-trial-link' : 'club-button'}
+                onClick={() => onBookTrial({ plan: `${plan.name} (${months} mo)` })}
+              >
+                Book 1-day free trial <ArrowUpRight size={16} />
+              </button>
+            )}
+          </div>
         </article>
         <article className="club-coaching">
           <img src={coaching.image} alt="" loading="lazy" />

@@ -212,7 +212,12 @@ export function MembershipDialog({
   useEffect(() => {
     if (!open) return
     setRequestId(crypto.randomUUID())
-    setPlanId(latest?.plan_id ?? 'complete')
+    const active = plans?.filter((p) => p.active) ?? []
+    const preferred =
+      latest?.plan_id && active.some((p) => p.id === latest.plan_id)
+        ? latest.plan_id
+        : active[0]?.id ?? latest?.plan_id ?? 'complete'
+    setPlanId(preferred)
     setMonths(latest?.months ?? 1)
     setStart(latest && latest.validity !== 'expired' ? latest.end_date : todayISO())
     setDiscount('')
@@ -220,7 +225,7 @@ export function MembershipDialog({
     setPayTouched(false)
     setMethod('cash')
     setNote('')
-  }, [open, latest, isFirst])
+  }, [open, latest, isFirst, plans])
 
   const plan = plans?.find((p) => p.id === planId && p.active)
   const base = (plan?.monthly_price ?? 0) * months
