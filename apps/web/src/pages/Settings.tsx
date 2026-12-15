@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/AppShell'
 import { Button, Field, Input, Segmented, SectionTitle, Skeleton } from '@/components/ui'
 import { usePlans, useSavePlan, useSaveSettings, useSettings } from '@/lib/queries'
 import { inr } from '@/lib/format'
+import { validateNonNegativeInt, validatePhone, validateUpiId } from '@/lib/validation'
 import type { Plan } from '@/lib/types'
 
 function PlanRow({ plan }: { plan: Plan }) {
@@ -69,13 +70,22 @@ export default function SettingsPage() {
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }))
 
   const submit = async () => {
+    const admFee = Number(form.admission_fee.replace(/[^\d]/g, '') || 0)
+    const err =
+      (form.phone.trim() ? validatePhone(form.phone) : null) ??
+      validateUpiId(form.upi_id) ??
+      validateNonNegativeInt(admFee, 'Admission fee')
+    if (err) {
+      toast.error(err)
+      return
+    }
     try {
       await save.mutateAsync({
         organization_id: s?.organization_id,
         gym_name: form.gym_name.trim(),
         phone: form.phone.trim(),
         address: form.address.trim(),
-        admission_fee: Number(form.admission_fee.replace(/[^\d]/g, '') || 0),
+        admission_fee: admFee,
         close_time: form.close_time,
         upi_id: form.upi_id.trim(),
       })

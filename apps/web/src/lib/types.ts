@@ -1,9 +1,27 @@
-import type {GymRows} from '@clubs/api/src/schema'
+import type { GymRows } from '@clubs/api/src/schema'
+import type { FitnessGoal } from '@config/fitnessMath'
+
 export type Gender = 'male' | 'female' | 'other'
 export type FeeStatus = 'paid' | 'due' | 'overdue'
 export type Validity = 'upcoming' | 'active' | 'expired'
 export type MemberStatus = 'active' | 'expiring' | 'expired' | 'new' | 'archived'
 export type PayMethod = 'cash' | 'upi' | 'card' | 'other'
+export type ExpenseMethod = 'cash' | 'upi' | 'card' | 'bank' | 'other'
+export type LeadSource = 'website' | 'walk_in' | 'phone' | 'referral' | 'instagram'
+export type LeadStatus = 'new' | 'contacted' | 'trial_booked' | 'visited' | 'converted' | 'lost'
+export type PreferredSlot = 'morning' | 'midday' | 'evening' | 'flexible'
+export type ProgramKind = 'workout' | 'diet'
+export type ProgramLevel = 'beginner' | 'intermediate' | 'advanced' | 'all'
+export type ExpenseCategory =
+  | 'rent'
+  | 'electricity'
+  | 'equipment'
+  | 'salary'
+  | 'supplements'
+  | 'maintenance'
+  | 'marketing'
+  | 'other'
+export type MessageLang = 'en' | 'hi' | 'both'
 
 export type Settings = GymRows['settings']
 export type Plan = GymRows['plans']
@@ -80,5 +98,126 @@ export interface Attendance {
   check_out: string | null
 }
 
-export interface DailyVisits { day: string; visits: number; members: number }
-export interface MonthlyCollection { month: string; total: number; cash: number; upi: number; other: number; payments: number }
+export interface DailyVisits {
+  day: string
+  visits: number
+  members: number
+}
+
+export interface MonthlyCollection {
+  month: string
+  total: number
+  cash: number
+  upi: number
+  other: number
+  payments: number
+}
+
+export interface Lead {
+  id: string
+  full_name: string
+  phone: string
+  goal: FitnessGoal
+  preferred_slot: PreferredSlot
+  interested_plan: string | null
+  source: LeadSource
+  status: LeadStatus
+  follow_up_on: string | null
+  notes: string | null
+  converted_member_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface MemberMetric {
+  id: string
+  member_id: string
+  recorded_on: string
+  weight_kg: number | null
+  height_cm: number | null
+  body_fat_pct: number | null
+  chest_cm: number | null
+  waist_cm: number | null
+  arms_cm: number | null
+  thighs_cm: number | null
+  bench_kg: number | null
+  squat_kg: number | null
+  deadlift_kg: number | null
+  notes: string | null
+  created_at: string
+}
+
+export interface Trainer {
+  id: string
+  full_name: string
+  phone: string
+  specialty: string
+  active: boolean
+  created_at: string
+}
+
+export interface ProgramBlock {
+  label: string
+  items: string[]
+}
+
+export interface ProgramTemplate {
+  id: string
+  kind: ProgramKind
+  title: string
+  goal: FitnessGoal
+  level: ProgramLevel
+  summary: string
+  schedule: ProgramBlock[]
+  active: boolean
+  created_at: string
+}
+
+export interface MemberProgram {
+  id: string
+  member_id: string
+  template_id: string | null
+  trainer_id: string | null
+  kind: ProgramKind
+  title: string
+  schedule: ProgramBlock[]
+  assigned_on: string
+  notes: string | null
+  active: boolean
+  created_at: string
+  trainers?: Pick<Trainer, 'id' | 'full_name' | 'specialty'> | null
+}
+
+export interface Expense {
+  id: string
+  category: ExpenseCategory
+  title: string
+  amount: number
+  spent_on: string
+  method: ExpenseMethod
+  note: string | null
+  created_at: string
+}
+
+export interface MonthlyExpense {
+  month: string
+  total: number
+  entries: number
+}
+
+export interface MembershipFreeze {
+  id: string
+  membership_id: string
+  member_id: string
+  days: number
+  old_end_date: string
+  new_end_date: string
+  reason: string
+  created_at: string
+}
+
+export interface HourlyAttendance {
+  dow: number
+  hour: number
+  visits: number
+}

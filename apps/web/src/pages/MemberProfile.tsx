@@ -4,15 +4,19 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { toast } from 'sonner'
 import {
+  Activity,
   Archive,
   ArchiveRestore,
   ArrowLeft,
   CalendarPlus,
   DoorOpen,
+  Dumbbell,
   LogOut,
   Pencil,
   Phone,
   Printer,
+  QrCode,
+  Snowflake,
   Trash2,
   Wallet,
   CalendarDays,
@@ -20,6 +24,10 @@ import {
 } from 'lucide-react'
 import { Button, Dialog, Empty, PlateAvatar, SectionTitle, Skeleton, Stamp } from '@/components/ui'
 import { MemberDialog, MembershipDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
+import { FreezeDialog } from '@/components/FreezeDialog'
+import { MemberPassDialog } from '@/components/MemberPassDialog'
+import { MemberProgressTab } from '@/components/MemberProgressTab'
+import { MemberProgramsTab } from '@/components/MemberProgramsTab'
 import { MessageButtons } from '@/components/MessageButtons'
 import { feeReminderText, missedGymText } from '@/lib/messaging'
 import {
@@ -30,6 +38,7 @@ import {
   useDeletePayment,
   useMember,
   useMemberAttendance,
+  useMemberFreezes,
   useMemberPayments,
   useMemberships,
   useSettings,
@@ -134,6 +143,7 @@ export default function MemberProfile() {
   const memberships = useMemberships(id)
   const payments = useMemberPayments(id)
   const attendance = useMemberAttendance(id)
+  const freezes = useMemberFreezes(id)
   const settings = useSettings()
   const checkIn = useCheckIn()
   const checkOut = useCheckOut()
@@ -142,8 +152,11 @@ export default function MemberProfile() {
   const delMember = useDeleteMember()
   const delPayment = useDeletePayment()
 
+  const [profileTab, setProfileTab] = useState<'overview' | 'progress' | 'programs'>('overview')
   const [editOpen, setEditOpen] = useState(false)
   const [planOpen, setPlanOpen] = useState(false)
+  const [passOpen, setPassOpen] = useState(false)
+  const [freezeFor, setFreezeFor] = useState<MembershipStatus | null>(null)
   const [payFor, setPayFor] = useState<MembershipStatus | null>(null)
   const [delFor, setDelFor] = useState<Payment | null>(null)
   const [delMemberOpen, setDelMemberOpen] = useState(false)
@@ -238,6 +251,10 @@ export default function MemberProfile() {
                 Collect {inr(m.outstanding)}
               </Button>
             )}
+            <Button variant="outline" onClick={() => setPassOpen(true)}>
+              <QrCode className="size-4" />
+              QR Pass
+            </Button>
             <Button onClick={() => setPlanOpen(true)} disabled={m.archived}>
               <CalendarPlus className="size-4" />
               {latest ? 'Renew' : 'Start plan'}
@@ -272,6 +289,41 @@ export default function MemberProfile() {
         </div>
       </section>
 
+      <div className="mt-4 inline-flex gap-1 rounded-xl border border-line-soft bg-coal p-1">
+        {(
+          [
+            ['overview', 'Overview', CalendarDays],
+            ['progress', 'Body & PRs', Activity],
+            ['programs', 'Workout & Diet', Dumbbell],
+          ] as const
+        ).map(([tabId, label, Icon]) => (
+          <button
+            key={tabId}
+            type="button"
+            onClick={() => setProfileTab(tabId)}
+            className={cn(
+              'flex h-9 cursor-pointer items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium transition-colors',
+              profileTab === tabId
+                ? 'bg-iron text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-primary)_50%,transparent)]'
+                : 'text-mute hover:text-silver',
+            )}
+          >
+            <Icon className="size-3.5" />
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {profileTab === 'progress' ? (
+        <div className="mt-4">
+          <MemberProgressTab member={m} gymName={settings.data?.gym_name} />
+        </div>
+      ) : profileTab === 'programs' ? (
+        <div className="mt-4">
+          <MemberProgramsTab member={m} gymName={settings.data?.gym_name} />
+        </div>
+      ) : (
+        <>
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
         {/* current plan */}
         <section className="panel min-w-0 p-4 sm:p-5">
@@ -313,8 +365,9 @@ export default function MemberProfile() {
                 {missedToday && (
                   <MessageButtons
                     phone={m.phone}
+                    showLangToggle
                     context="missed gym message"
-                    text={missedGymText({ memberName: m.full_name, daysMissed, gymName: settings.data?.gym_name })}
+                    getText={(lang) => missedGymText({ memberName: m.full_name, daysMissed, gymName: settings.data?.gym_name, lang })}
                   />
                 )}
               </div>
@@ -364,32 +417,51 @@ export default function MemberProfile() {
                     {x.balance > 0 && <span>Due <span className="text-ember">{inr(x.balance)}</span></span>}
                     {x.discount > 0 && <span>Disc {inr(x.discount)}</span>}
                   </div>
-                  {x.balance > 0 && (
-                    <div className="flex items-center gap-1.5">
-                      <MessageButtons
-                        phone={m.phone}
-                        context="fee reminder"
-                        text={feeReminderText({
-                          memberName: m.full_name,
-                          planName: x.plan_name,
-                          months: x.months,
-                          balance: x.balance,
-                          dueDate: x.due_date,
-                          feeStatus: x.fee_status,
-                          gymName: settings.data?.gym_name,
-                          upiId: settings.data?.upi_id,
-                        })}
-                      />
-                      <Button size="sm" variant="subtle" onClick={() => setPayFor(x)}>
-                        <Wallet className="size-3.5" />
-                        Collect
+                  <div className="flex items-center gap-1.5">
+                    {x.validity !== 'expired' && !m.archived && (
+                      <Button size="sm" variant="outline" onClick={() => setFreezeFor(x)}>
+                        <Snowflake className="size-3.5" />
+                        Freeze
                       </Button>
-                    </div>
-                  )}
+                    )}
+                    {x.balance > 0 && (
+                      <>
+                        <MessageButtons
+                          phone={m.phone}
+                          showLangToggle
+                          context="fee reminder"
+                          getText={(lang) =>
+                            feeReminderText({
+                              memberName: m.full_name,
+                              planName: x.plan_name,
+                              months: x.months,
+                              balance: x.balance,
+                              dueDate: x.due_date,
+                              feeStatus: x.fee_status,
+                              gymName: settings.data?.gym_name,
+                              upiId: settings.data?.upi_id,
+                              lang,
+                            })
+                          }
+                        />
+                        <Button size="sm" variant="subtle" onClick={() => setPayFor(x)}>
+                          <Wallet className="size-3.5" />
+                          Collect
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 {x.fee_status !== 'paid' && (
                   <div className="mt-2 text-[12px] text-dim">Due {fmtDate(x.due_date)}</div>
                 )}
+                {(freezes.data ?? [])
+                  .filter((fr) => fr.membership_id === x.id)
+                  .map((fr) => (
+                    <div key={fr.id} className="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-sky/10 px-2 py-0.5 text-[11px] text-sky">
+                      <Snowflake className="size-3" /> +{fr.days}d hold ({fr.reason || 'freeze'}) → {fmtDate(fr.new_end_date, 'd MMM')}
+                    </div>
+                  ))}
               </div>
             ))}
           </div>
@@ -421,7 +493,18 @@ export default function MemberProfile() {
           </div>
         </section>
       </div>
+        </>
+      )}
 
+      <MemberPassDialog open={passOpen} onOpenChange={setPassOpen} member={m} gymName={settings.data?.gym_name} />
+      <FreezeDialog
+        open={!!freezeFor}
+        onOpenChange={(o) => !o && setFreezeFor(null)}
+        membership={freezeFor}
+        memberName={m.full_name}
+        memberPhone={m.phone}
+        gymName={settings.data?.gym_name}
+      />
       <MemberDialog open={editOpen} onOpenChange={setEditOpen} member={m} />
       <MembershipDialog open={planOpen} onOpenChange={setPlanOpen} member={m} latest={latest} isFirst={!latest} />
       <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={m.full_name} memberPhone={m.phone} membership={payFor} />

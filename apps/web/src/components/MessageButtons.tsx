@@ -1,5 +1,7 @@
+import { useState } from 'react'
 import { MessageSquareText } from 'lucide-react'
-import { smsHref, whatsappHref } from '@/lib/messaging'
+import { getSavedMessageLang, setSavedMessageLang, smsHref, whatsappHref } from '@/lib/messaging'
+import type { MessageLang } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 function WhatsAppIcon({ className }: { className?: string }) {
@@ -10,21 +12,56 @@ function WhatsAppIcon({ className }: { className?: string }) {
   )
 }
 
+const LANGS: { id: MessageLang; label: string }[] = [
+  { id: 'en', label: 'EN' },
+  { id: 'hi', label: 'हिं' },
+  { id: 'both', label: 'EN+हिं' },
+]
+
+export function LangPicker({ value, onChange }: { value: MessageLang; onChange: (lang: MessageLang) => void }) {
+  return (
+    <div className="inline-flex rounded-lg border border-line-soft bg-ink/70 p-0.5 text-[11px]" role="group" aria-label="Message language">
+      {LANGS.map((l) => (
+        <button
+          key={l.id}
+          type="button"
+          onClick={() => {
+            setSavedMessageLang(l.id)
+            onChange(l.id)
+          }}
+          className={cn(
+            'cursor-pointer rounded-md px-2 py-1 font-medium transition-colors',
+            value === l.id ? 'bg-iron text-white' : 'text-dim hover:text-silver',
+          )}
+        >
+          {l.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function MessageButtons({
   phone,
   text,
+  getText,
+  showLangToggle = false,
   variant = 'compact',
   context = 'reminder',
   className,
 }: {
   phone: string | null | undefined
-  text: string
+  text?: string
+  getText?: (lang: MessageLang) => string
+  showLangToggle?: boolean
   variant?: 'compact' | 'labeled'
   context?: string
   className?: string
 }) {
-  const wa = whatsappHref(phone, text)
-  const sms = smsHref(phone, text)
+  const [lang, setLang] = useState<MessageLang>(() => getSavedMessageLang())
+  const resolvedText = getText ? getText(lang) : (text ?? '')
+  const wa = whatsappHref(phone, resolvedText)
+  const sms = smsHref(phone, resolvedText)
   if (!wa || !sms) return null
 
   const base =
@@ -35,6 +72,7 @@ export function MessageButtons({
   if (variant === 'labeled') {
     return (
       <div className={cn('flex flex-wrap items-center gap-2', className)}>
+        {showLangToggle && getText ? <LangPicker value={lang} onChange={setLang} /> : null}
         <a
           href={wa}
           target="_blank"
@@ -59,6 +97,7 @@ export function MessageButtons({
 
   return (
     <div className={cn('flex shrink-0 items-center gap-1.5', className)}>
+      {showLangToggle && getText ? <LangPicker value={lang} onChange={setLang} /> : null}
       <a
         href={wa}
         target="_blank"

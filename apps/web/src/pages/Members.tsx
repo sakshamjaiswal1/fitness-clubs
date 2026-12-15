@@ -1,9 +1,11 @@
 import { useDeferredValue, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronRight, Search, UserPlus, Users } from 'lucide-react'
+import { ChevronRight, Download, Search, UserPlus, Users } from 'lucide-react'
+import { toast } from 'sonner'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Empty, Input, PlateAvatar, Skeleton, Stamp } from '@/components/ui'
 import { MemberDialog } from '@/components/dialogs'
+import { downloadCsv } from '@/lib/export'
 import { useDirectory } from '@/lib/queries'
 import { daysBetween, durationLabel, fmtDate, inr, memberCode, relativeDays, todayISO } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -52,10 +54,37 @@ export default function Members() {
         kicker={`${counts.all ?? 0} members`}
         title="Members"
         actions={
-          <Button onClick={() => setNewOpen(true)}>
-            <UserPlus className="size-4" />
-            New member
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              disabled={rows.length === 0}
+              onClick={() => {
+                downloadCsv(
+                  `members-${filter}-${todayISO()}.csv`,
+                  ['Code', 'Full Name', 'Phone', 'Gender', 'Status', 'Plan', 'Valid Till', 'Outstanding (INR)', 'Joined On'],
+                  rows.map((m) => [
+                    memberCode(m.member_no),
+                    m.full_name,
+                    m.phone,
+                    m.gender,
+                    m.status,
+                    m.plan_name ?? '',
+                    m.end_date ?? '',
+                    m.outstanding,
+                    m.joined_on,
+                  ]),
+                )
+                toast.success(`Exported ${rows.length} members`)
+              }}
+            >
+              <Download className="size-4" />
+              Export CSV
+            </Button>
+            <Button onClick={() => setNewOpen(true)}>
+              <UserPlus className="size-4" />
+              New member
+            </Button>
+          </>
         }
       />
 
