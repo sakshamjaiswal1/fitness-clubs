@@ -282,6 +282,8 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
                   {labels[id]}
                 </a>
               ))}
+              {!preview && <Link to="/data-protection">Data Protection</Link>}
+              {!preview && <Link to="/terms">Terms &amp; Conditions</Link>}
             </nav>
             <div>
               <span>

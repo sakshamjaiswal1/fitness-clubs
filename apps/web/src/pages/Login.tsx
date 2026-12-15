@@ -89,9 +89,18 @@ export default function Login() {
             Sign in <ArrowRight className="size-4" />
           </Button>
         </form>
-        <Link className="login-back" to="/">
-          ← Back to the club
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Link className="login-back" to="/">
+            ← Back to the club
+          </Link>
+          <div className="login-legal">
+            <span>Zero sensitive data</span>
+            <span aria-hidden="true">·</span>
+            <Link to="/data-protection">Data Protection</Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/terms">Terms</Link>
+          </div>
+        </div>
       </div>
     </main>
   )
