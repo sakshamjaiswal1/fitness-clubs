@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Download, Phone, Plus, Search, Sparkles, Trash2, UserCheck } from 'lucide-react'
+import { Download, Phone, Plus, Sparkles, Trash2, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@clubs/auth/src/access'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Dialog, Empty, Field, Input, NativeSelect, Skeleton, Stamp, Textarea } from '@/components/ui'
+import { ExpandableSearch, HoldToConfirmButton, MagneticButton, SkeletonHandoff } from '@/components/interactions'
 import { MessageButtons } from '@/components/MessageButtons'
 import { downloadCsv } from '@/lib/export'
 import { fmtDate, todayISO } from '@/lib/format'
@@ -181,25 +182,22 @@ export default function Leads() {
         kicker={`${counts.new ?? 0} new trials`}
         title="Leads & Trials"
         actions={
-          <>
-            <Button variant="outline" onClick={exportCsv} disabled={filtered.length === 0}>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+            <Button variant="outline" className="w-full sm:w-auto" onClick={exportCsv} disabled={filtered.length === 0}>
               <Download className="size-4" />
               Export CSV
             </Button>
-            <Button onClick={openNew}>
+            <MagneticButton className="w-full sm:w-auto" onClick={openNew}>
               <Plus className="size-4" />
               Add Walk-In
-            </Button>
-          </>
+            </MagneticButton>
+          </div>
         }
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative min-w-0 lg:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-dim" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone or plan" className="pl-10" />
-        </div>
-        <div className="-mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
+        <ExpandableSearch value={q} onChange={setQ} placeholder="Search name, phone or plan" className="lg:shrink-0" />
+        <div className="no-scrollbar -mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
           {PIPELINE.map((p) => {
             const on = p.id === tab
             return (
@@ -223,11 +221,17 @@ export default function Leads() {
       </div>
 
       <div className="panel mt-4 overflow-hidden">
-        {leads.isLoading ? (
-          <div className="flex flex-col gap-2 p-4">
-            {Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-20" />)}
-          </div>
-        ) : filtered.length === 0 ? (
+        <SkeletonHandoff
+          loading={leads.isLoading}
+          skeleton={
+            <div className="flex flex-col gap-2 p-4">
+              {Array.from({ length: 5 }, (_, i) => (
+                <Skeleton key={i} className="h-20" />
+              ))}
+            </div>
+          }
+        >
+        {filtered.length === 0 ? (
           <Empty icon={<Sparkles className="size-5" />} label="No leads in this stage yet" className="py-16" />
         ) : (
           <ul className="divide-y divide-line-soft">
@@ -312,15 +316,15 @@ export default function Leads() {
                     ) : null}
 
                     {owner && (
-                      <Button
+                      <HoldToConfirmButton
                         size="icon"
                         variant="ghost"
-                        aria-label="Delete lead"
-                        className="text-dim hover:text-ember"
-                        onClick={() => del.mutateAsync(l.id).then(() => toast.success('Lead deleted'))}
+                        aria-label="Hold to delete lead"
+                        title="Press & hold to delete lead"
+                        onConfirm={() => del.mutateAsync(l.id).then(() => toast.success('Lead deleted'))}
                       >
                         <Trash2 className="size-4" />
-                      </Button>
+                      </HoldToConfirmButton>
                     )}
                   </div>
                 </li>
@@ -328,6 +332,7 @@ export default function Leads() {
             })}
           </ul>
         )}
+        </SkeletonHandoff>
       </div>
 
       <Dialog

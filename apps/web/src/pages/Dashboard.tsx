@@ -5,6 +5,7 @@ import { AlarmClock, ArrowDownRight, ArrowUpRight, DoorOpen, Hourglass, Printer,
 import { useAuth } from '@clubs/auth/src/access'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Empty, PlateAvatar, SectionTitle, Skeleton } from '@/components/ui'
+import { MagneticButton, SkeletonHandoff } from '@/components/interactions'
 import { CollectionsChart, SERIES, VisitsChart } from '@/components/charts'
 import { MemberDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
 import { MessageButtons } from '@/components/MessageButtons'
@@ -41,15 +42,15 @@ function Kpi({
   delay?: number
 }) {
   return (
-    <div className="panel panel-hairline grain flex min-w-0 animate-rise flex-col overflow-hidden p-4 sm:p-5" style={{ animationDelay: `${delay}ms` }}>
+    <div className="panel panel-hairline grain flex min-w-0 animate-rise flex-col overflow-hidden p-3.5 sm:p-5" style={{ animationDelay: `${delay}ms` }}>
       <div className="flex items-center justify-between gap-2">
         <span className="label-caps truncate">{label}</span>
-        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', accent === 'primary' ? 'bg-primary/15 text-ember' : accent === 'lime' ? 'bg-lime/10 text-lime' : 'bg-white/[0.04] text-mute')}>
+        <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg sm:size-8', accent === 'primary' ? 'bg-primary/15 text-ember' : accent === 'lime' ? 'bg-lime/10 text-lime' : 'bg-white/[0.04] text-mute')}>
           {icon}
         </span>
       </div>
-      <div className="num mt-3 truncate font-display text-[34px] leading-none font-semibold tracking-tight text-white sm:text-[40px]">{value}</div>
-      <div className="mt-2.5 truncate text-[12.5px] text-mute">{foot}</div>
+      <div className="num mt-2.5 truncate font-display text-[26px] leading-none font-semibold tracking-tight text-white sm:mt-3 sm:text-[40px]">{value}</div>
+      <div className="mt-2 truncate text-[11.5px] text-mute sm:mt-2.5 sm:text-[12.5px]">{foot}</div>
       {accent === 'primary' && <div className="pointer-events-none absolute -right-10 -bottom-10 size-32 rounded-full bg-primary/15 blur-2xl" />}
     </div>
   )
@@ -145,84 +146,89 @@ export default function Dashboard() {
         kicker={format(parseISO(t), 'EEEE · d MMMM')}
         title="Dashboard"
         actions={
-          <>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
             {newLeadCount > 0 && (
-              <Link to="/admin/leads">
-                <Button variant="outline">
+              <Link to="/admin/leads" className="col-span-2 sm:col-span-1">
+                <Button variant="outline" className="w-full sm:w-auto">
                   <Sparkles className="size-4 text-sky" />
                   {newLeadCount} new {newLeadCount === 1 ? 'lead' : 'leads'}
                 </Button>
               </Link>
             )}
             <Link to="/admin/check-in">
-              <Button variant="outline">
+              <Button variant="outline" className="w-full sm:w-auto">
                 <DoorOpen className="size-4" />
                 Check-in
               </Button>
             </Link>
-            <Button onClick={() => setNewOpen(true)}>
+            <MagneticButton className="w-full sm:w-auto" onClick={() => setNewOpen(true)}>
               <UserPlus className="size-4" />
               New member
-            </Button>
-          </>
+            </MagneticButton>
+          </div>
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        {loading ? (
-          Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[136px] rounded-[18px]" />)
-        ) : (
-          <>
-            <Kpi
-              label="Active members"
-              value={stats.active}
-              foot={<><span className="text-lime">+{stats.joined}</span> joined in {format(parseISO(t), 'MMM')}</>}
-              icon={<UserPlus className="size-4" />}
-            />
-            <Kpi
-              label="On the floor"
-              value={
-                <span className="flex items-center gap-3">
-                  {onFloor}
-                  {onFloor > 0 && <span className="size-2.5 animate-pulse-dot rounded-full bg-lime" />}
+      <SkeletonHandoff
+        loading={loading}
+        skeleton={
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} className="h-[126px] rounded-[18px] sm:h-[136px]" />
+            ))}
+          </div>
+        }
+      >
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <Kpi
+            label="Active members"
+            value={stats.active}
+            foot={<><span className="text-lime">+{stats.joined}</span> joined in {format(parseISO(t), 'MMM')}</>}
+            icon={<UserPlus className="size-4" />}
+          />
+          <Kpi
+            label="On the floor"
+            value={
+              <span className="flex items-center gap-3">
+                {onFloor}
+                {onFloor > 0 && <span className="size-2.5 animate-pulse-dot rounded-full bg-lime" />}
+              </span>
+            }
+            foot={`${todayCount} check-in${todayCount === 1 ? '' : 's'} today`}
+            accent="lime"
+            icon={<DoorOpen className="size-4" />}
+            delay={60}
+          />
+          <Kpi
+            label={`Collected · ${format(parseISO(t), 'MMM')}`}
+            value={inr(thisMonth)}
+            foot={
+              owner && thisMonthExp > 0 ? (
+                <span className="inline-flex items-center gap-1">
+                  Net <span className={thisMonth - thisMonthExp >= 0 ? 'text-lime' : 'text-ember'}>{inr(thisMonth - thisMonthExp)}</span> · Exp {inr(thisMonthExp)}
                 </span>
-              }
-              foot={`${todayCount} check-in${todayCount === 1 ? '' : 's'} today`}
-              accent="lime"
-              icon={<DoorOpen className="size-4" />}
-              delay={60}
-            />
-            <Kpi
-              label={`Collected · ${format(parseISO(t), 'MMM')}`}
-              value={inr(thisMonth)}
-              foot={
-                owner && thisMonthExp > 0 ? (
-                  <span className="inline-flex items-center gap-1">
-                    Net <span className={thisMonth - thisMonthExp >= 0 ? 'text-lime' : 'text-ember'}>{inr(thisMonth - thisMonthExp)}</span> · Exp {inr(thisMonthExp)}
-                  </span>
-                ) : pace === null ? (
-                  `Day ${dayOfMonth}`
-                ) : (
-                  <span className="inline-flex items-center gap-1">
-                    {pace >= 100 ? <ArrowUpRight className="size-3.5 text-lime" /> : <ArrowDownRight className="size-3.5 text-amber" />}
-                    {pace}% of {format(parseISO(lastKey), 'MMM')}
-                  </span>
-                )
-              }
-              icon={<Receipt className="size-4" />}
-              delay={120}
-            />
-            <Kpi
-              label="Overdue fees"
-              value={inr(overdueSum)}
-              foot={`${overdue.length} unpaid ${overdue.length === 1 ? 'bill' : 'bills'}`}
-              accent="primary"
-              icon={<AlarmClock className="size-4" />}
-              delay={180}
-            />
-          </>
-        )}
-      </div>
+              ) : pace === null ? (
+                `Day ${dayOfMonth}`
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  {pace >= 100 ? <ArrowUpRight className="size-3.5 text-lime" /> : <ArrowDownRight className="size-3.5 text-amber" />}
+                  {pace}% of {format(parseISO(lastKey), 'MMM')}
+                </span>
+              )
+            }
+            icon={<Receipt className="size-4" />}
+            delay={120}
+          />
+          <Kpi
+            label="Overdue fees"
+            value={inr(overdueSum)}
+            foot={`${overdue.length} unpaid ${overdue.length === 1 ? 'bill' : 'bills'}`}
+            accent="primary"
+            icon={<AlarmClock className="size-4" />}
+            delay={180}
+          />
+        </div>
+      </SkeletonHandoff>
 
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
         <section className="panel min-w-0 p-4 sm:p-5 xl:col-span-2">
@@ -236,7 +242,7 @@ export default function Dashboard() {
           >
             Collections
           </SectionTitle>
-          <div className="mt-4 h-[240px]">{collections.data ? <CollectionsChart data={collections.data} /> : <Skeleton className="h-full" />}</div>
+          <div className="mt-3.5 h-[195px] sm:mt-4 sm:h-[240px]">{collections.data ? <CollectionsChart data={collections.data} /> : <Skeleton className="h-full" />}</div>
         </section>
 
         <section className="panel min-w-0 p-4 sm:p-5">
@@ -298,7 +304,7 @@ export default function Dashboard() {
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
         <section className="panel min-w-0 p-4 sm:p-5 xl:col-span-2">
           <SectionTitle action={<span className="label-caps">Last 30 days</span>}>Check-ins</SectionTitle>
-          <div className="mt-4 h-[220px]">{visits.data ? <VisitsChart data={visits.data} /> : <Skeleton className="h-full" />}</div>
+          <div className="mt-3.5 h-[185px] sm:mt-4 sm:h-[220px]">{visits.data ? <VisitsChart data={visits.data} /> : <Skeleton className="h-full" />}</div>
         </section>
 
         <section className="panel flex min-w-0 flex-col p-4 sm:p-5">

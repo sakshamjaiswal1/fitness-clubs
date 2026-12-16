@@ -1,12 +1,20 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
-import { CheckCheck, Download, Plus, Printer, Receipt, Search, Trash2, TrendingDown, Wallet } from 'lucide-react'
+import { CheckCheck, Download, Plus, Printer, QrCode, Receipt, Trash2, TrendingDown, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@clubs/auth/src/access'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Dialog, Empty, Field, Input, NativeSelect, PlateAvatar, Skeleton, Stamp } from '@/components/ui'
+import {
+  ExpandableSearch,
+  GlideTabs,
+  HoldToConfirmButton,
+  MagneticButton,
+  SkeletonHandoff,
+} from '@/components/interactions'
 import { openReceipt, PaymentDialog } from '@/components/dialogs'
+import { FeeUpiModal, type FeeUpiTarget } from '@/components/FeeUpiModal'
 import { MessageButtons } from '@/components/MessageButtons'
 import { downloadCsv } from '@/lib/export'
 import { feeReminderText } from '@/lib/messaging'
@@ -39,10 +47,10 @@ const CATEGORIES: { id: ExpenseCategory; label: string }[] = [
 
 function Total({ label, value, tone, sub }: { label: string; value: string; tone: string; sub: string }) {
   return (
-    <div className="panel panel-hairline min-w-0 p-4 sm:p-5">
+    <div className="panel panel-hairline min-w-0 p-3.5 sm:p-5">
       <div className="label-caps truncate">{label}</div>
-      <div className={cn('num mt-2 truncate font-display text-[30px] leading-none font-semibold sm:text-[34px]', tone)}>{value}</div>
-      <div className="mt-2 truncate text-[12.5px] text-mute">{sub}</div>
+      <div className={cn('num mt-1.5 truncate font-display text-[24px] leading-none font-semibold sm:mt-2 sm:text-[34px]', tone)}>{value}</div>
+      <div className="mt-1.5 truncate text-[11.5px] text-mute sm:mt-2 sm:text-[12.5px]">{sub}</div>
     </div>
   )
 }
@@ -62,6 +70,7 @@ export default function Fees() {
   const tab = (params.get('t') as 'overdue' | 'due' | 'payments' | 'expenses') || 'overdue'
   const [q, setQ] = useState('')
   const [payFor, setPayFor] = useState<DueRow | null>(null)
+  const [upiFor, setUpiFor] = useState<FeeUpiTarget | null>(null)
   const [expOpen, setExpOpen] = useState(false)
   const [expForm, setExpForm] = useState({
     category: 'rent' as ExpenseCategory,
@@ -172,22 +181,42 @@ export default function Fees() {
         kicker="Money & Profit"
         title="Fees"
         actions={
-          <>
-            <Button variant="outline" onClick={exportCsv}>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+            <Button
+              variant="outline"
+              className="w-full sm:w-auto"
+              onClick={() =>
+                setUpiFor({
+                  mode: 'quick',
+                  memberName: '',
+                  memberPhone: '',
+                  planName: 'Gym Membership Fee',
+                  total: 0,
+                  paid: 0,
+                  balance: 0,
+                  dueDate: t,
+                  refCode: `UPI-${t.replace(/-/g, '').slice(2)}`,
+                })
+              }
+            >
+              <QrCode className="size-4" />
+              UPI QR / Link
+            </Button>
+            <Button variant="outline" className="w-full sm:w-auto" onClick={exportCsv}>
               <Download className="size-4" />
               Export CSV
             </Button>
             {owner && (
-              <Button onClick={() => setExpOpen(true)}>
+              <MagneticButton className="col-span-2 w-full sm:col-span-1 sm:w-auto" onClick={() => setExpOpen(true)}>
                 <Plus className="size-4" />
                 Log Expense
-              </Button>
+              </MagneticButton>
             )}
-          </>
+          </div>
         }
       />
 
-      <div className={cn('grid grid-cols-1 gap-3 sm:gap-4', owner ? 'sm:grid-cols-2 xl:grid-cols-4' : 'sm:grid-cols-3')}>
+      <div className={cn('grid grid-cols-2 gap-2.5 sm:gap-4', owner ? 'xl:grid-cols-4' : 'sm:grid-cols-3')}>
         <Total label="Overdue" value={inr(sum(overdue))} tone="text-ember" sub={`${overdue.length} bills`} />
         <Total label="Due" value={inr(sum(due))} tone="text-amber" sub={`${due.length} bills`} />
         <Total
@@ -207,9 +236,10 @@ export default function Fees() {
       </div>
 
       <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1">
-          {tabs.map((x) => {
-            const on = x.id === tab
+        <GlideTabs
+          value={tab}
+          onChange={(next) => setParams(next === 'overdue' ? {} : { t: next }, { replace: true })}
+          items={tabs.map((x) => {
             const n =
               x.id === 'overdue'
                 ? overdue.length
@@ -218,38 +248,38 @@ export default function Fees() {
                   : x.id === 'expenses'
                     ? (expenses.data ?? []).length
                     : null
-            return (
-              <button
-                key={x.id}
-                onClick={() => setParams(x.id === 'overdue' ? {} : { t: x.id }, { replace: true })}
-                className={cn(
-                  'flex h-9 flex-1 cursor-pointer items-center justify-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors sm:flex-none',
-                  on ? 'bg-iron text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-primary)_50%,transparent)]' : 'text-mute hover:text-silver',
-                )}
-              >
-                {x.label}
-                {n !== null && <span className={cn('num font-mono text-[11px]', on ? 'text-ember' : 'text-dim')}>{n}</span>}
-              </button>
-            )
+            return {
+              id: x.id,
+              label: x.label,
+              badge:
+                n !== null ? (
+                  <span className={cn('num font-mono text-[11px]', x.id === tab ? 'text-ember' : 'text-dim')}>
+                    {n}
+                  </span>
+                ) : null,
+            }
           })}
-        </div>
-        <div className="relative min-w-0 sm:w-72">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-dim" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={tab === 'payments' ? 'Name or receipt no.' : tab === 'expenses' ? 'Description or category' : 'Name or phone'}
-            className="pl-10"
-          />
-        </div>
+        />
+        <ExpandableSearch
+          value={q}
+          onChange={setQ}
+          placeholder={tab === 'payments' ? 'Name or receipt no.' : tab === 'expenses' ? 'Description or category' : 'Name or phone'}
+          className="sm:shrink-0"
+        />
       </div>
 
       <div className="panel mt-4 overflow-hidden">
-        {dues.isLoading || payments.isLoading ? (
-          <div className="flex flex-col gap-2 p-4">
-            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-16" />)}
-          </div>
-        ) : tab === 'expenses' && owner ? (
+        <SkeletonHandoff
+          loading={dues.isLoading || payments.isLoading}
+          skeleton={
+            <div className="flex flex-col gap-2 p-4">
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} className="h-16" />
+              ))}
+            </div>
+          }
+        >
+        {tab === 'expenses' && owner ? (
           expRows.length === 0 ? (
             <Empty icon={<TrendingDown className="size-5" />} label="No expenses logged yet" className="py-16" />
           ) : (
@@ -267,15 +297,15 @@ export default function Fees() {
                     </div>
                   </div>
                   <span className="num shrink-0 font-mono text-[14px] text-ember">−{inr(e.amount)}</span>
-                  <Button
+                  <HoldToConfirmButton
                     size="icon"
                     variant="ghost"
-                    aria-label="Delete expense"
-                    className="text-dim hover:text-ember"
-                    onClick={() => delExpense.mutateAsync(e.id).then(() => toast.success('Expense deleted'))}
+                    aria-label="Hold to delete expense"
+                    title="Press & hold to delete expense"
+                    onConfirm={() => delExpense.mutateAsync(e.id).then(() => toast.success('Expense deleted'))}
                   >
                     <Trash2 className="size-4" />
-                  </Button>
+                  </HoldToConfirmButton>
                 </li>
               ))}
             </ul>
@@ -319,19 +349,77 @@ export default function Fees() {
               return (
                 <li
                   key={d.id}
-                  className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2.5 px-3 py-3 sm:px-5 md:grid-cols-[minmax(200px,1.6fr)_minmax(150px,1fr)_minmax(170px,1.2fr)_auto] md:gap-5"
+                  className="flex min-w-0 flex-col gap-3 px-3.5 py-3.5 sm:px-5 md:grid md:grid-cols-[minmax(200px,1.6fr)_minmax(150px,1fr)_minmax(170px,1.2fr)_auto] md:items-center md:gap-5"
                 >
-                  <Link to={`/admin/members/${d.members.id}`} className="flex min-w-0 items-center gap-3">
-                    <PlateAvatar name={d.members.full_name} gender={d.members.gender} size={40} />
-                    <div className="min-w-0">
-                      <div className="truncate text-[14.5px] font-medium text-white">{d.members.full_name}</div>
-                      <div className="truncate font-mono text-[11.5px] text-dim">
-                        {memberCode(d.members.member_no)} · {d.members.phone}
+                  <div className="flex min-w-0 items-center justify-between gap-2 md:contents">
+                    <Link to={`/admin/members/${d.members.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+                      <PlateAvatar name={d.members.full_name} gender={d.members.gender} size={40} />
+                      <div className="min-w-0">
+                        <div className="truncate text-[14.5px] font-medium text-white">{d.members.full_name}</div>
+                        <div className="truncate font-mono text-[11.5px] text-dim">
+                          {memberCode(d.members.member_no)} · {d.members.phone}
+                        </div>
                       </div>
-                    </div>
-                  </Link>
+                    </Link>
+                    <Stamp status={d.fee_status} className="md:hidden">
+                      {inr(d.balance)}
+                    </Stamp>
+                  </div>
 
-                  <div className="flex items-center gap-1.5 md:order-last">
+                  <div className="min-w-0 md:order-2">
+                    <div className="truncate text-[13px] text-silver">
+                      {d.plan_name} · {durationLabel(d.months)}
+                    </div>
+                    <div className={cn('truncate text-[12px]', late > 0 ? 'text-ember' : 'text-amber')}>
+                      {late > 0 ? `${late} days late` : late === 0 ? 'Due today' : `Due in ${-late}d`} · {fmtDate(d.due_date, 'd MMM')}
+                    </div>
+                  </div>
+
+                  <div className="min-w-0 md:order-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <Stamp status={d.fee_status} className="hidden md:inline-flex">
+                        {inr(d.balance)}
+                      </Stamp>
+                      <span className="num truncate font-mono text-[11.5px] text-dim">
+                        Paid {inr(d.paid)} / {inr(d.total)}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink md:mt-2">
+                      <div className="h-full rounded-full bg-gradient-to-r from-lime/60 to-lime" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-line-soft pt-2.5 md:order-last md:justify-end md:border-t-0 md:pt-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        setUpiFor({
+                          mode: 'due',
+                          memberName: d.members.full_name,
+                          memberNo: d.members.member_no,
+                          memberPhone: d.members.phone,
+                          planName: d.plan_name,
+                          months: d.months,
+                          startDate: d.start_date,
+                          endDate: d.end_date,
+                          dueDate: d.due_date,
+                          monthlyPrice: d.monthly_price,
+                          baseAmount: d.base_amount,
+                          discount: d.discount,
+                          admissionFee: d.admission_fee,
+                          total: d.total,
+                          paid: d.paid,
+                          balance: d.balance,
+                          feeStatus: d.fee_status,
+                          refCode: `${memberCode(d.members.member_no)}-FEE`,
+                          note: d.note,
+                        })
+                      }
+                    >
+                      <QrCode className="size-3.5" />
+                      UPI &amp; PDF
+                    </Button>
                     <MessageButtons
                       phone={d.members.phone}
                       showLangToggle
@@ -339,6 +427,8 @@ export default function Fees() {
                       getText={(lang) =>
                         feeReminderText({
                           memberName: d.members.full_name,
+                          memberCode: memberCode(d.members.member_no),
+                          refCode: `${memberCode(d.members.member_no)}-FEE`,
                           planName: d.plan_name,
                           months: d.months,
                           balance: d.balance,
@@ -355,32 +445,12 @@ export default function Fees() {
                       Collect
                     </Button>
                   </div>
-
-                  <div className="min-w-0 pl-[52px] md:pl-0">
-                    <div className="truncate text-[13px] text-silver">
-                      {d.plan_name} · {durationLabel(d.months)}
-                    </div>
-                    <div className={cn('truncate text-[12px]', late > 0 ? 'text-ember' : 'text-amber')}>
-                      {late > 0 ? `${late} days late` : late === 0 ? 'Due today' : `Due in ${-late}d`} · {fmtDate(d.due_date, 'd MMM')}
-                    </div>
-                  </div>
-
-                  <div className="col-span-2 min-w-0 pl-[52px] md:col-span-1 md:pl-0">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <Stamp status={d.fee_status}>{inr(d.balance)}</Stamp>
-                      <span className="num truncate font-mono text-[11.5px] text-dim">
-                        {inr(d.paid)} / {inr(d.total)}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink">
-                      <div className="h-full rounded-full bg-gradient-to-r from-lime/60 to-lime" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
                 </li>
               )
             })}
           </ul>
         )}
+        </SkeletonHandoff>
       </div>
 
       <PaymentDialog
@@ -390,6 +460,8 @@ export default function Fees() {
         memberPhone={payFor?.members.phone}
         membership={payFor}
       />
+
+      <FeeUpiModal target={upiFor} onClose={() => setUpiFor(null)} />
 
       <Dialog
         open={expOpen}

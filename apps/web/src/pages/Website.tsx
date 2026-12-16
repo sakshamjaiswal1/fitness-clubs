@@ -4,6 +4,7 @@ import { ArrowUp, ArrowDown, Check, Eye, Globe, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSettings, useSaveSettings } from '@/lib/queries'
 import { Button, Field, Input, Textarea, SectionTitle } from '@/components/ui'
+import { ProgressButton, SquashToggle } from '@/components/interactions'
 import { PageHeader } from '@/components/AppShell'
 import {
   base,
@@ -20,21 +21,7 @@ import { useCatalog } from '@clubs/api/src/catalog'
 import { Landing } from './Home'
 
 function Switch({ on, label, change }: { on: boolean; label: string; change: () => void }) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      onClick={change}
-      className={
-        'inline-flex w-11 shrink-0 cursor-pointer items-center rounded-full p-1 transition-colors ' +
-        (on ? 'bg-primary' : 'bg-iron')
-      }
-    >
-      <span className={'size-4 rounded-full bg-white transition-transform ' + (on ? 'translate-x-5' : '')} />
-    </button>
-  )
+  return <SquashToggle checked={on} onChange={() => change()} label={label} size="sm" />
 }
 export default function Website() {
   const { data, isLoading } = useSettings()
@@ -79,9 +66,10 @@ function Editor({ org, initial }: { org: string; initial: Design }) {
         kicker="Owner tools"
         title="Website"
         actions={
-          <>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
             <Button
               variant="outline"
+              className="w-full sm:w-auto"
               onClick={() => {
                 setPreview(true)
                 dialog.current?.showModal()
@@ -91,15 +79,18 @@ function Editor({ org, initial }: { org: string; initial: Design }) {
               <Eye size={17} />
               Preview
             </Button>
-            <Button
-              loading={save.isPending}
+            <ProgressButton
+              size="md"
+              variant="primary"
+              doneLabel="Published"
+              className="w-full sm:w-auto"
               disabled={invalidWeek || !dirty || !draft.headline.trim() || !draft.accent.trim()}
-              onClick={publish}
+              onAction={publish}
             >
               <Globe size={17} />
               {localReview ? 'Save locally' : 'Publish'}
-            </Button>
-          </>
+            </ProgressButton>
+          </div>
         }
       />
       <p className="mb-5 text-sm text-silver">

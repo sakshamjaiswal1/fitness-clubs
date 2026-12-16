@@ -1,9 +1,12 @@
 import client from '#client'
+import { localReview } from '@config/website'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@clubs/api/src/supabase'
 import { addDaysISO, istDayStart, todayISO } from './format'
 import type {
   Attendance,
+  BulkCheckInResult,
+  BulkCheckOutResult,
   DailyVisits,
   Expense,
   ExpenseCategory,
@@ -15,6 +18,7 @@ import type {
   LeadStatus,
   Member,
   MemberMetric,
+  MemberNutritionLog,
   MemberOverview,
   MemberProgram,
   MembershipFreeze,
@@ -33,6 +37,7 @@ import type {
   Trainer,
 } from './types'
 import type { FitnessGoal } from '@config/fitnessMath'
+import type { LoggedFoodEntry, ProgramMeta } from '@config/nutritionEngine'
 
 const unwrap = <T>(res: { data: T | null; error: { message: string } | null }): T => {
   if (res.error) throw new Error(res.error.message)
@@ -171,14 +176,22 @@ export type AttendanceRow = Attendance & {
 export const useTodayAttendance = () =>
   useQuery({
     queryKey: ['attendance', 'today'],
-    queryFn: async () =>
-      unwrap<AttendanceRow[]>(
+    queryFn: async () => {
+      if (!localReview) {
+        try {
+          await supabase.rpc('auto_checkout')
+        } catch {
+          /* auto checkout is best-effort during live polling */
+        }
+      }
+      return unwrap<AttendanceRow[]>(
         await supabase
           .from('attendance')
           .select('*, members(id, full_name, member_no, gender, phone)')
           .gte('check_in', istDayStart())
           .order('check_in', { ascending: false }),
-      ),
+      )
+    },
     refetchInterval: 60_000,
   })
 
@@ -353,6 +366,32 @@ export const useCheckOut = () => {
   })
 }
 
+export const useBulkCheckIn = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (memberIds: string[]) =>
+      unwrap<BulkCheckInResult>(await supabase.rpc('bulk_check_in', { p_member_ids: memberIds })),
+    onSuccess: invalidate,
+  })
+}
+
+export const useBulkCheckOut = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (attendanceIds: string[]) =>
+      unwrap<BulkCheckOutResult>(await supabase.rpc('bulk_check_out', { p_attendance_ids: attendanceIds })),
+    onSuccess: invalidate,
+  })
+}
+
+export const useAutoCheckout = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async () => unwrap<number>(await supabase.rpc('auto_checkout')),
+    onSuccess: invalidate,
+  })
+}
+
 export const useSaveSettings = () => {
   const invalidate = useInvalidate()
   return useMutation({
@@ -377,8 +416,10 @@ export const useSavePlan = () => {
   })
 }
 
-export const runAutoCheckout = async () => {
-  await supabase.rpc('auto_checkout')
+export const runAutoCheckout = async (): Promise<number> => {
+  const res = await supabase.rpc('auto_checkout')
+  if (res.error) return 0
+  return Number(res.data ?? 0)
 }
 
 export const useDirectory = (needle: string, category: string, page_no: number) =>
@@ -545,6 +586,7 @@ export interface ProgramTemplateInput {
   level: ProgramLevel
   summary: string
   schedule: ProgramBlock[]
+  meta?: ProgramMeta
   active: boolean
 }
 
@@ -594,6 +636,7 @@ export const useAssignMemberProgram = () => {
       kind: ProgramKind
       title: string
       schedule: ProgramBlock[]
+      meta?: ProgramMeta
       notes: string | null
     }) => unwrap<MemberProgram>(await supabase.from('member_programs').insert(values).select().single()),
     onSuccess: invalidate,
@@ -605,6 +648,67 @@ export const useDeleteMemberProgram = () => {
   return useMutation({
     mutationFn: async (id: string) =>
       unwrap(await supabase.from('member_programs').delete().eq('id', id).select().single()),
+    onSuccess: invalidate,
+  })
+}
+
+/* ---------- Member Daily Calorie & Macro Logs ---------- */
+
+export const useMemberNutritionLogs = (memberId: string | undefined, days = 14) =>
+  useQuery({
+    queryKey: ['member_nutrition_logs', memberId, days],
+    enabled: !!memberId,
+    queryFn: async () =>
+      unwrap<MemberNutritionLog[]>(
+        await supabase
+          .from('member_nutrition_logs')
+          .select('*')
+          .eq('member_id', memberId!)
+          .gte('logged_on', addDaysISO(todayISO(), -days + 1))
+          .order('logged_on', { ascending: false }),
+      ),
+  })
+
+export interface NutritionLogInput {
+  id?: string
+  member_id: string
+  logged_on: string
+  target_kcal: number
+  target_protein_g: number
+  target_carbs_g: number
+  target_fat_g: number
+  target_water_l: number
+  water_l: number
+  target_steps?: number
+  steps?: number
+  walking_mins?: number
+  meals: LoggedFoodEntry[]
+  total_kcal: number
+  total_protein_g: number
+  total_carbs_g: number
+  total_fat_g: number
+  notes: string | null
+}
+
+export const useSaveNutritionLog = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async ({ id, ...values }: NutritionLogInput) => {
+      const payload = { ...values, updated_at: new Date().toISOString() }
+      const q = id
+        ? supabase.from('member_nutrition_logs').update(payload).eq('id', id).select().single()
+        : supabase.from('member_nutrition_logs').insert(payload).select().single()
+      return unwrap<MemberNutritionLog>(await q)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export const useDeleteNutritionLog = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (id: string) =>
+      unwrap(await supabase.from('member_nutrition_logs').delete().eq('id', id).select().single()),
     onSuccess: invalidate,
   })
 }

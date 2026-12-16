@@ -1,6 +1,7 @@
 import * as RDialog from '@radix-ui/react-dialog'
 import { X, Loader2 } from 'lucide-react'
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { GlideTabs, ShimmerBlock } from '@/components/interactions'
 import { cn } from '@/lib/utils'
 import { initials } from '@/lib/format'
 import type { FeeStatus, Gender, MemberStatus } from '@/lib/types'
@@ -19,7 +20,7 @@ const variants: Record<Variant, string> = {
   subtle: 'bg-iron text-silver hover:bg-hover hover:text-white',
 }
 const sizes: Record<Size, string> = {
-  sm: 'h-9 px-3 text-[13px] gap-1.5 rounded-[10px]',
+  sm: 'min-h-9 sm:min-h-0 h-9 px-3 text-[13px] gap-1.5 rounded-[10px]',
   md: 'h-10 px-4 text-sm gap-2 rounded-xl',
   lg: 'h-12 px-5 text-[15px] gap-2 rounded-xl',
   icon: 'h-10 w-10 rounded-xl justify-center',
@@ -37,7 +38,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       ref={ref}
       disabled={disabled || loading}
       className={cn(
-        'inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-[filter,background-color,border-color,color] duration-150 select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex shrink-0 cursor-pointer items-center justify-center font-medium whitespace-nowrap transition-[transform,filter,background-color,border-color,color] duration-150 select-none active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',
         variants[variant],
         sizes[size],
         className,
@@ -54,7 +55,7 @@ Button.displayName = 'Button'
 /* ---------- Inputs ---------- */
 
 const fieldBase =
-  'w-full min-w-0 rounded-xl border border-line bg-ink/70 px-3.5 text-[14px] text-white placeholder:text-dim transition-colors outline-none hover:border-hover-line focus:border-primary/70 focus:bg-ink focus:ring-4 focus:ring-primary/10 disabled:opacity-60'
+  'w-full min-w-0 rounded-xl border border-line bg-ink/70 px-3.5 text-[16px] sm:text-[14px] text-white placeholder:text-dim transition-colors outline-none hover:border-hover-line focus:border-primary/70 focus:bg-ink focus:ring-4 focus:ring-primary/10 disabled:opacity-60'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({ className, ...rest }, ref) => (
   <input ref={ref} className={cn(fieldBase, 'h-11', className)} {...rest} />
@@ -107,27 +108,17 @@ export function Segmented<T extends string | number>({
   size?: 'sm' | 'md'
 }) {
   return (
-    <div role="radiogroup" className={cn('flex min-w-0 gap-1 rounded-xl border border-line bg-ink/70 p-1', className)}>
-      {options.map((o) => {
-        const active = o.value === value
-        return (
-          <button
-            key={String(o.value)}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              'flex min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-[9px] px-2.5 font-medium whitespace-nowrap transition-colors',
-              size === 'sm' ? 'h-8 text-[12px]' : 'h-9 text-[13px]',
-              active ? 'bg-iron text-white shadow-[inset_0_1px_0_color-mix(in_srgb,var(--color-white)_6%,transparent),0_0_0_1px_color-mix(in_srgb,var(--color-primary)_55%,transparent)]' : 'text-mute hover:text-silver',
-            )}
-          >
-            {o.label}
-          </button>
-        )
-      })}
-    </div>
+    <GlideTabs
+      fullWidth
+      size={size}
+      value={String(value)}
+      onChange={(next) => {
+        const hit = options.find((o) => String(o.value) === next)
+        if (hit) onChange(hit.value)
+      }}
+      items={options.map((o) => ({ id: String(o.value), label: o.label }))}
+      className={cn('bg-ink/70', className)}
+    />
   )
 }
 
@@ -157,14 +148,17 @@ export function Dialog({
         <RDialog.Content
           aria-describedby={undefined}
           className={cn(
-            'panel grain fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-24px)] w-[calc(100vw-24px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden border-line shadow-[0_40px_80px_-20px_color-mix(in_srgb,var(--color-black)_80%,transparent)] outline-none',
+            'panel grain fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full animate-[sheet-up_.22s_cubic-bezier(.2,.8,.2,1)] flex-col overflow-hidden rounded-t-[24px] rounded-b-none border-x-0 border-t border-b-0 border-line shadow-[0_-24px_60px_-16px_color-mix(in_srgb,var(--color-black)_85%,transparent)] outline-none sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[calc(100dvh-28px)] sm:w-[calc(100vw-28px)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:animate-none sm:rounded-[22px] sm:border sm:shadow-[0_40px_80px_-20px_color-mix(in_srgb,var(--color-black)_80%,transparent)]',
             width,
           )}
         >
-          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line-soft px-5 pt-4 pb-3.5">
+          <div className="flex shrink-0 justify-center pt-2 sm:hidden" aria-hidden="true">
+            <span className="h-1 w-10 rounded-full bg-line" />
+          </div>
+          <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line-soft px-4 pt-3 pb-3 sm:px-5 sm:pt-4 sm:pb-3.5">
             <div className="min-w-0">
               {kicker ? <div className="label-caps truncate !text-primary">{kicker}</div> : null}
-              <RDialog.Title className="truncate font-display text-xl font-semibold tracking-wide text-white uppercase">{title}</RDialog.Title>
+              <RDialog.Title className="truncate font-display text-lg font-semibold tracking-wide text-white uppercase sm:text-xl">{title}</RDialog.Title>
             </div>
             <RDialog.Close asChild>
               <button className="-mr-2 grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl text-mute outline-none hover:bg-white/5 hover:text-white focus-visible:ring-2 focus-visible:ring-primary/60" aria-label="Close">
@@ -172,8 +166,12 @@ export function Dialog({
               </button>
             </RDialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-          {footer ? <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-ink/40 px-5 py-3">{footer}</div> : null}
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">{children}</div>
+          {footer ? (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-ink/40 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3">
+              {footer}
+            </div>
+          ) : null}
         </RDialog.Content>
       </RDialog.Portal>
     </RDialog.Root>
@@ -242,7 +240,7 @@ export function Stamp({ status, children, className }: { status: FeeStatus | Mem
 /* ---------- misc ---------- */
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-lg bg-white/[0.04]', className)} />
+  return <ShimmerBlock className={className} />
 }
 
 export function SectionTitle({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) {

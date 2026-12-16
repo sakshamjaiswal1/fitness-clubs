@@ -5,6 +5,7 @@ import Home from './pages/Home'
 
 const Terms = lazy(() => import('./pages/Terms'))
 const DataProtection = lazy(() => import('./pages/DataProtection'))
+const PublicUpiPayPage = lazy(() => import('./pages/PublicUpiPayPage'))
 
 const Admin =
   import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -26,6 +27,7 @@ function Setup() {
 
 export default function App() {
   const staff = Boolean(useMatch('/admin/*'))
+  const payUpi = Boolean(useMatch('/pay-upi'))
   const terms = Boolean(useMatch('/terms'))
   const dataProtection = Boolean(useMatch('/data-protection'))
   const privacyAlias = Boolean(useMatch('/privacy'))
@@ -34,12 +36,14 @@ export default function App() {
     window.scrollTo(0, 0)
     document.title = staff
       ? client.shortName + ' · Admin'
-      : terms
-        ? client.shortName + ' · Terms & Conditions'
-        : privacy
-          ? client.shortName + ' · Data Protection Policy'
-          : client.name
-  }, [staff, terms, privacy])
+      : payUpi
+        ? client.shortName + ' · Pay via UPI'
+        : terms
+          ? client.shortName + ' · Terms & Conditions'
+          : privacy
+            ? client.shortName + ' · Data Protection Policy'
+            : client.name
+  }, [staff, payUpi, terms, privacy])
 
   return (
     <Suspense
@@ -51,6 +55,7 @@ export default function App() {
     >
       <Routes>
         <Route path="/" element={<Home />} />
+        <Route path="/pay-upi" element={<PublicUpiPayPage />} />
         <Route path="/terms" element={<Terms />} />
         <Route path="/data-protection" element={<DataProtection />} />
         <Route path="/privacy" element={<DataProtection />} />

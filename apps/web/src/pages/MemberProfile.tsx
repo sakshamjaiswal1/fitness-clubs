@@ -23,7 +23,9 @@ import {
   Receipt,
 } from 'lucide-react'
 import { Button, Dialog, Empty, PlateAvatar, SectionTitle, Skeleton, Stamp } from '@/components/ui'
+import { GlideTabs, HoldToConfirmButton, MagneticButton } from '@/components/interactions'
 import { MemberDialog, MembershipDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
+import { FeeUpiModal, type FeeUpiTarget } from '@/components/FeeUpiModal'
 import { FreezeDialog } from '@/components/FreezeDialog'
 import { MemberPassDialog } from '@/components/MemberPassDialog'
 import { MemberProgressTab } from '@/components/MemberProgressTab'
@@ -158,6 +160,7 @@ export default function MemberProfile() {
   const [passOpen, setPassOpen] = useState(false)
   const [freezeFor, setFreezeFor] = useState<MembershipStatus | null>(null)
   const [payFor, setPayFor] = useState<MembershipStatus | null>(null)
+  const [upiFor, setUpiFor] = useState<FeeUpiTarget | null>(null)
   const [delFor, setDelFor] = useState<Payment | null>(null)
   const [delMemberOpen, setDelMemberOpen] = useState(false)
 
@@ -212,17 +215,18 @@ export default function MemberProfile() {
       {/* hero */}
       <section className="panel panel-hairline grain overflow-hidden">
         <div className="pointer-events-none absolute -top-24 -left-24 size-72 rounded-full bg-primary/10 blur-3xl" />
-        <div className="relative flex flex-col gap-5 p-4 sm:p-6 lg:flex-row lg:items-center">
-          <div className="flex min-w-0 flex-1 items-center gap-4">
-            <PlateAvatar name={m.full_name} gender={m.gender} size={76} />
+        <div className="relative flex flex-col gap-4 p-4 sm:gap-5 sm:p-6 lg:flex-row lg:items-center">
+          <div className="flex min-w-0 flex-1 items-center gap-3.5 sm:gap-4">
+            <PlateAvatar name={m.full_name} gender={m.gender} size={62} className="sm:hidden" />
+            <PlateAvatar name={m.full_name} gender={m.gender} size={76} className="hidden sm:grid" />
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="font-mono text-[12px] text-dim">{memberCode(m.member_no)}</span>
                 <Stamp status={m.status === 'new' ? 'new' : m.status}>{m.status === 'new' ? 'No plan' : m.status}</Stamp>
                 {open && <Stamp status="active">In gym</Stamp>}
               </div>
-              <h1 className="mt-1.5 truncate font-display text-[30px] leading-none font-bold tracking-wide text-chrome uppercase sm:text-[38px]">{m.full_name}</h1>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-mute">
+              <h1 className="mt-1.5 truncate font-display text-[26px] leading-none font-bold tracking-wide text-chrome uppercase sm:text-[38px]">{m.full_name}</h1>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-mute sm:mt-2 sm:gap-x-4 sm:text-[13px]">
                 <a href={`tel:${m.phone}`} className="-my-1.5 inline-flex min-h-10 items-center gap-1.5 hover:text-white">
                   <Phone className="size-3.5" />
                   {m.phone}
@@ -233,7 +237,7 @@ export default function MemberProfile() {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 lg:justify-end">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap lg:justify-end">
             {open ? (
               <Button variant="outline" onClick={() => checkOut.mutateAsync(open.id).then(() => toast.success('Checked out'))} loading={checkOut.isPending}>
                 <LogOut className="size-4" />
@@ -255,10 +259,10 @@ export default function MemberProfile() {
               <QrCode className="size-4" />
               QR Pass
             </Button>
-            <Button onClick={() => setPlanOpen(true)} disabled={m.archived}>
+            <MagneticButton onClick={() => setPlanOpen(true)} disabled={m.archived}>
               <CalendarPlus className="size-4" />
               {latest ? 'Renew' : 'Start plan'}
-            </Button>
+            </MagneticButton>
             <Button variant="ghost" size="icon" onClick={() => setEditOpen(true)} aria-label="Edit">
               <Pencil className="size-4" />
             </Button>
@@ -289,29 +293,18 @@ export default function MemberProfile() {
         </div>
       </section>
 
-      <div className="mt-4 flex w-full gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1 sm:inline-flex sm:w-auto">
-        {(
-          [
-            ['overview', 'Overview', CalendarDays],
-            ['progress', 'Body & PRs', Activity],
-            ['programs', 'Workout & Diet', Dumbbell],
-          ] as const
-        ).map(([tabId, label, Icon]) => (
-          <button
-            key={tabId}
-            type="button"
-            onClick={() => setProfileTab(tabId)}
-            className={cn(
-              'flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-[9px] px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors',
-              profileTab === tabId
-                ? 'bg-iron text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-primary)_50%,transparent)]'
-                : 'text-mute hover:text-silver',
-            )}
-          >
-            <Icon className="size-3.5" />
-            {label}
-          </button>
-        ))}
+      <div className="mt-4">
+        <GlideTabs
+          fullWidth
+          value={profileTab}
+          onChange={setProfileTab}
+          className="sm:w-auto"
+          items={[
+            { id: 'overview', label: <><CalendarDays className="size-3.5 shrink-0" /><span className="truncate">Overview</span></> },
+            { id: 'progress', label: <><Activity className="size-3.5 shrink-0" /><span className="truncate">Body &amp; PRs</span></> },
+            { id: 'programs', label: <><Dumbbell className="size-3.5 shrink-0" /><span className="truncate">Workout &amp; Diet</span></> },
+          ]}
+        />
       </div>
 
       {profileTab === 'progress' ? (
@@ -426,6 +419,36 @@ export default function MemberProfile() {
                     )}
                     {x.balance > 0 && (
                       <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            setUpiFor({
+                              mode: 'due',
+                              memberName: m.full_name,
+                              memberNo: m.member_no,
+                              memberPhone: m.phone,
+                              planName: x.plan_name,
+                              months: x.months,
+                              startDate: x.start_date,
+                              endDate: x.end_date,
+                              dueDate: x.due_date,
+                              monthlyPrice: x.monthly_price,
+                              baseAmount: x.base_amount,
+                              discount: x.discount,
+                              admissionFee: x.admission_fee,
+                              total: x.total,
+                              paid: x.paid,
+                              balance: x.balance,
+                              feeStatus: x.fee_status,
+                              refCode: `${memberCode(m.member_no)}-FEE`,
+                              note: x.note,
+                            })
+                          }
+                        >
+                          <QrCode className="size-3.5" />
+                          UPI &amp; PDF
+                        </Button>
                         <MessageButtons
                           phone={m.phone}
                           showLangToggle
@@ -433,6 +456,8 @@ export default function MemberProfile() {
                           getText={(lang) =>
                             feeReminderText({
                               memberName: m.full_name,
+                              memberCode: memberCode(m.member_no),
+                              refCode: `${memberCode(m.member_no)}-FEE`,
                               planName: x.plan_name,
                               months: x.months,
                               balance: x.balance,
@@ -516,6 +541,7 @@ export default function MemberProfile() {
       <MemberDialog open={editOpen} onOpenChange={setEditOpen} member={m} />
       <MembershipDialog open={planOpen} onOpenChange={setPlanOpen} member={m} latest={latest} isFirst={!latest} />
       <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={m.full_name} memberPhone={m.phone} membership={payFor} />
+      <FeeUpiModal target={upiFor} onClose={() => setUpiFor(null)} />
       <Dialog
         open={!!delFor}
         onOpenChange={(o) => !o && setDelFor(null)}
@@ -557,10 +583,12 @@ export default function MemberProfile() {
         footer={
           <>
             <Button variant="ghost" onClick={() => setDelMemberOpen(false)}>Cancel</Button>
-            <Button
+            <HoldToConfirmButton
               variant="danger"
-              loading={delMember.isPending}
-              onClick={async () => {
+              size="md"
+              holdingLabel="Keep holding to delete…"
+              disabled={delMember.isPending}
+              onConfirm={async () => {
                 try {
                   await delMember.mutateAsync(m.id)
                   toast.success(`${m.full_name} deleted`)
@@ -572,8 +600,8 @@ export default function MemberProfile() {
               }}
             >
               <Trash2 className="size-4" />
-              Delete permanently
-            </Button>
+              Hold to delete permanently
+            </HoldToConfirmButton>
           </>
         }
       >

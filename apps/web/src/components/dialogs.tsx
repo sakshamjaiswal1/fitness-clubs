@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import { Banknote, CreditCard, Printer, Smartphone, Wallet } from 'lucide-react'
+import { Banknote, Copy, CreditCard, Printer, QrCode, Smartphone, Wallet } from 'lucide-react'
+import { buildPublicUpiPayUrl, buildUpiDeepLink, isValidUpiId } from '@config/upi'
 import { Button, Dialog, Field, Input, Segmented, Textarea } from './ui'
 import { MessageButtons } from './MessageButtons'
+import { QrCodeSvg } from './QrCodeSvg'
 import { feeReminderText } from '@/lib/messaging'
 import {
   useCreateMembership,
@@ -497,6 +499,55 @@ export function PaymentDialog({
               <Segmented value={method} onChange={setMethod} options={methodOptions} />
             </Field>
           </div>
+          {method === 'upi' && amt > 0 && isValidUpiId(settings?.upi_id) && (
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-primary/40 bg-ink/75 p-3.5 sm:flex-row">
+              <div className="shrink-0 rounded-xl bg-white p-1.5 shadow">
+                <QrCodeSvg
+                  payload={buildUpiDeepLink({
+                    upiId: settings!.upi_id.trim(),
+                    payeeName: settings?.gym_name || 'Fitness Club',
+                    amount: amt,
+                    note: `${memberName} ${membership.plan_name}`.slice(0, 80),
+                    currency: 'INR',
+                  })}
+                  label={`Desk UPI QR for ${inr(amt)}`}
+                  className="size-28"
+                />
+              </div>
+              <div className="min-w-0 flex-1 text-center sm:text-left">
+                <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-ember uppercase">
+                  <QrCode className="size-3.5" />
+                  Scan at Desk · {inr(amt)}
+                </div>
+                <div className="mt-1 truncate font-mono text-xs text-white">{settings!.upi_id.trim()}</div>
+                <p className="mt-1 text-[11.5px] text-mute">
+                  Member can scan with GPay, PhonePe, or Paytm right now, then click Save to issue the receipt.
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mt-2"
+                  onClick={() => {
+                    const url = buildPublicUpiPayUrl({
+                      upiId: settings!.upi_id.trim(),
+                      payeeName: settings?.gym_name,
+                      amount: amt,
+                      memberName,
+                      planName: membership.plan_name,
+                      dueDate: membership.due_date,
+                    })
+                    void navigator.clipboard
+                      .writeText(url)
+                      .then(() => toast.success('Copied /pay-upi link'))
+                      .catch(() => toast.error('Could not copy link'))
+                  }}
+                >
+                  <Copy className="size-3.5" />
+                  Copy Pay Link
+                </Button>
+              </div>
+            </div>
+          )}
           <Field label="Note">
             <Input value={note} onChange={(e) => setNote(e.target.value)} />
           </Field>

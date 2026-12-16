@@ -7,6 +7,7 @@ export interface GymRows {
     member_id: string
     check_in: string
     check_out: string | null
+    auto_checked_out: boolean
   }
   audit_logs: {
     id: number
@@ -87,6 +88,29 @@ export interface GymRows {
     notes: string | null
     created_at: string
   }
+  member_nutrition_logs: {
+    organization_id: string
+    branch_id: string
+    id: string
+    member_id: string
+    logged_on: string
+    target_kcal: number
+    target_protein_g: number
+    target_carbs_g: number
+    target_fat_g: number
+    target_water_l: number
+    water_l: number
+    meals: unknown
+    total_kcal: number
+    total_protein_g: number
+    total_carbs_g: number
+    total_fat_g: number
+    notes: string | null
+    updated_at: string
+    target_steps: number
+    steps: number
+    walking_mins: number
+  }
   member_overview: {
     organization_id: string | null
     branch_id: string | null
@@ -129,6 +153,7 @@ export interface GymRows {
     notes: string | null
     active: boolean
     created_at: string
+    meta: unknown
   }
   members: {
     organization_id: string
@@ -268,6 +293,7 @@ export interface GymRows {
     schedule: unknown
     active: boolean
     created_at: string
+    meta: unknown
   }
   sale_requests: {
     organization_id: string
@@ -286,6 +312,8 @@ export interface GymRows {
     upi_id: string
     updated_at: string
     website: unknown
+    morning_cutoff: string
+    morning_checkout: string
   }
   trainers: {
     organization_id: string

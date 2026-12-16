@@ -133,10 +133,80 @@ function SignOut() {
   )
 }
 
+const mobileTabs = [
+  { to: '/admin', label: 'Home', icon: LayoutGrid, end: true },
+  { to: '/admin/check-in', label: 'Check-in', icon: DoorOpen, badge: 'floor' as const },
+  { to: '/admin/members', label: 'Members', icon: Users },
+  { to: '/admin/fees', label: 'Fees', icon: IndianRupee, badge: 'overdue' as const },
+  { to: '/admin/programs', label: 'Programs', icon: Dumbbell },
+]
+
+function MobileBottomNav() {
+  const { data: dues } = useDues()
+  const { data: today } = useTodayAttendance()
+  const overdue = dues?.filter((d) => d.fee_status === 'overdue' && !d.members.archived).length ?? 0
+  const floor = today?.filter((a) => !a.check_out).length ?? 0
+
+  return (
+    <nav
+      aria-label="Primary mobile navigation"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-line-soft bg-coal/95 backdrop-blur-md lg:hidden"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
+      <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1">
+        {mobileTabs.map(({ to, label, icon: Icon, end, badge }) => {
+          const count = badge === 'overdue' ? overdue : badge === 'floor' ? floor : 0
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={end}
+              className={({ isActive }) =>
+                cn(
+                  'relative flex h-full flex-col items-center justify-center gap-1 rounded-xl px-1 text-[10.5px] font-medium transition-colors',
+                  isActive ? 'text-white' : 'text-mute active:text-silver',
+                )
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={cn(
+                      'relative grid size-8 place-items-center rounded-xl transition-colors',
+                      isActive ? 'bg-primary/20 text-primary' : 'text-dim',
+                    )}
+                  >
+                    <Icon className="size-[19px]" />
+                    {count > 0 && (
+                      <span
+                        className={cn(
+                          'num absolute -top-1 -right-1.5 grid h-4 min-w-4 place-items-center rounded-full px-1 font-mono text-[9.5px] font-bold',
+                          badge === 'overdue' ? 'bg-primary text-white' : 'bg-lime text-ink',
+                        )}
+                      >
+                        {count > 99 ? '99+' : count}
+                      </span>
+                    )}
+                  </span>
+                  <span className={cn('truncate leading-none', isActive ? 'font-semibold text-white' : 'text-mute')}>
+                    {label}
+                  </span>
+                </>
+              )}
+            </NavLink>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}
+
 export default function AppShell() {
   const [open, setOpen] = useState(false)
   const [cmdOpen, setCmdOpen] = useState(false)
   const { pathname } = useLocation()
+  const { data: leads } = useLeads()
+  const newLeads = leads?.filter((l) => l.status === 'new').length ?? 0
 
   return (
     <div className="flex h-full">
@@ -165,7 +235,10 @@ export default function AppShell() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* mobile bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line-soft bg-coal/90 px-3 backdrop-blur lg:hidden">
+        <header
+          className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line-soft bg-coal/92 px-3 backdrop-blur-md lg:hidden"
+          style={{ paddingTop: 'env(safe-area-inset-top)' }}
+        >
           <Wordmark compact />
           <div className="flex items-center gap-1">
             <button
@@ -177,47 +250,51 @@ export default function AppShell() {
               <Search className="size-4" />
             </button>
             <RDialog.Root open={open} onOpenChange={setOpen}>
-            <RDialog.Trigger asChild>
-              <button
-                className="grid size-10 cursor-pointer place-items-center rounded-xl text-silver hover:bg-white/5"
-                aria-label="Menu"
-              >
-                <Menu className="size-5" />
-              </button>
-            </RDialog.Trigger>
-            <RDialog.Portal>
-              <RDialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
-              <RDialog.Content
-                aria-describedby={undefined}
-                className="grain knurl fixed inset-y-0 left-0 z-50 flex w-[min(280px,86vw)] flex-col border-r border-line bg-coal outline-none"
-              >
-                <RDialog.Title className="sr-only">Menu</RDialog.Title>
-                <div className="flex h-14 shrink-0 items-center justify-between px-3">
-                  <Wordmark compact />
-                  <RDialog.Close asChild>
-                    <button
-                      className="grid size-10 cursor-pointer place-items-center rounded-xl text-mute hover:bg-white/5"
-                      aria-label="Close"
-                    >
-                      <X className="size-5" />
-                    </button>
-                  </RDialog.Close>
-                </div>
-                <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto p-3">
-                  <NavItems onNavigate={() => setOpen(false)} />
-                  <SignOut />
-                </div>
-              </RDialog.Content>
-            </RDialog.Portal>
-          </RDialog.Root>
+              <RDialog.Trigger asChild>
+                <button
+                  className="relative grid size-10 cursor-pointer place-items-center rounded-xl text-silver hover:bg-white/5"
+                  aria-label="More menu"
+                >
+                  <Menu className="size-5" />
+                  {newLeads > 0 && (
+                    <span className="absolute top-2 right-2 size-2 rounded-full bg-sky ring-2 ring-coal" />
+                  )}
+                </button>
+              </RDialog.Trigger>
+              <RDialog.Portal>
+                <RDialog.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px]" />
+                <RDialog.Content
+                  aria-describedby={undefined}
+                  className="grain knurl fixed inset-y-0 left-0 z-50 flex w-[min(280px,86vw)] flex-col border-r border-line bg-coal outline-none"
+                >
+                  <RDialog.Title className="sr-only">Menu</RDialog.Title>
+                  <div className="flex h-14 shrink-0 items-center justify-between px-3">
+                    <Wordmark compact />
+                    <RDialog.Close asChild>
+                      <button
+                        className="grid size-10 cursor-pointer place-items-center rounded-xl text-mute hover:bg-white/5"
+                        aria-label="Close"
+                      >
+                        <X className="size-5" />
+                      </button>
+                    </RDialog.Close>
+                  </div>
+                  <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                    <NavItems onNavigate={() => setOpen(false)} />
+                    <SignOut />
+                  </div>
+                </RDialog.Content>
+              </RDialog.Portal>
+            </RDialog.Root>
           </div>
         </header>
 
-        <main key={pathname} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1400px] px-3 py-4 sm:px-5 sm:py-6 lg:px-8 lg:py-7">
+        <main key={pathname} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+          <div className="mx-auto w-full max-w-[1400px] px-3 pt-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-5 sm:pt-6 lg:px-8 lg:py-7">
             <Outlet />
           </div>
         </main>
+        <MobileBottomNav />
       </div>
       <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
     </div>
@@ -226,14 +303,14 @@ export default function AppShell() {
 
 export function PageHeader({ kicker, title, actions }: { kicker: string; title: string; actions?: React.ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-3 sm:mb-6">
+    <div className="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-4">
       <div className="min-w-0">
-        <div className="label-caps !text-primary">{kicker}</div>
-        <h1 className="mt-1 truncate font-display text-[28px] leading-none font-bold tracking-wide text-chrome uppercase sm:text-[34px]">
+        <div className="label-caps truncate !text-primary">{kicker}</div>
+        <h1 className="mt-1 truncate font-display text-[25px] leading-none font-bold tracking-wide text-chrome uppercase sm:text-[34px]">
           {title}
         </h1>
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+      {actions ? <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div> : null}
     </div>
   )
 }

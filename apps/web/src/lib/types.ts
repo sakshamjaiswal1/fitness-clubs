@@ -1,5 +1,6 @@
 import type { GymRows } from '@clubs/api/src/schema'
 import type { FitnessGoal } from '@config/fitnessMath'
+import type { LoggedFoodEntry, ProgramMeta, RichProgramBlock } from '@config/nutritionEngine'
 
 export type Gender = 'male' | 'female' | 'other'
 export type FeeStatus = 'paid' | 'due' | 'overdue'
@@ -96,6 +97,21 @@ export interface Attendance {
   member_id: string
   check_in: string
   check_out: string | null
+  auto_checked_out?: boolean
+}
+
+export interface BulkCheckInResult {
+  checked_in: number
+  already_in: number
+  skipped: number
+  ids: string[]
+  member_ids: string[]
+}
+
+export interface BulkCheckOutResult {
+  checked_out: number
+  skipped: number
+  ids: string[]
 }
 
 export interface DailyVisits {
@@ -156,10 +172,7 @@ export interface Trainer {
   created_at: string
 }
 
-export interface ProgramBlock {
-  label: string
-  items: string[]
-}
+export type ProgramBlock = RichProgramBlock
 
 export interface ProgramTemplate {
   id: string
@@ -169,6 +182,7 @@ export interface ProgramTemplate {
   level: ProgramLevel
   summary: string
   schedule: ProgramBlock[]
+  meta?: ProgramMeta | null
   active: boolean
   created_at: string
 }
@@ -181,11 +195,34 @@ export interface MemberProgram {
   kind: ProgramKind
   title: string
   schedule: ProgramBlock[]
+  meta?: ProgramMeta | null
   assigned_on: string
   notes: string | null
   active: boolean
   created_at: string
   trainers?: Pick<Trainer, 'id' | 'full_name' | 'specialty'> | null
+}
+
+export interface MemberNutritionLog {
+  id: string
+  member_id: string
+  logged_on: string
+  target_kcal: number
+  target_protein_g: number
+  target_carbs_g: number
+  target_fat_g: number
+  target_water_l: number
+  water_l: number
+  target_steps?: number
+  steps?: number
+  walking_mins?: number
+  meals: LoggedFoodEntry[]
+  total_kcal: number
+  total_protein_g: number
+  total_carbs_g: number
+  total_fat_g: number
+  notes: string | null
+  updated_at: string
 }
 
 export interface Expense {

@@ -1,0 +1,17 @@
+Open-Source 3D Exercise Models Attribution & Licenses
+======================================================
+
+Source: OpenGym3D (https://github.com/AssiamahS/opengym3d)
+Optimized via glTF-Transform lossless Meshopt compression for fast web delivery.
+
+1. OpenGym3D Pack Models (squat, deadlift, romanian_deadlift, bent_over_row,
+   overhead_press, dumbbell_shoulder_press, lateral_raise, hammer_curl,
+   overhead_tricep_extension, lunge, plank, crunch, calf_raise)
+   License: MIT License — Copyright (c) 2026 SylvesterAssiamahGK
+
+2. Mesh2Motion CC0 Motion Models (walk, run, push_up)
+   License: CC0 1.0 Universal (Public Domain Dedication)
+
+3. Mocap Retargeted Models (back_squat, bicep_curl, kettlebell_swing)
+   Pipeline & Rig: OpenGym3D MIT License; retargeted clips from Adobe Mixamo
+   (royalty-free for app embedding under Adobe Mixamo terms).
