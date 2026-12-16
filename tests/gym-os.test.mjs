@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { sanitizePayload, sanitizeString, escapeCsvCell, buildCsv } from '../libs/api/src/sanitize.ts'
 import {
   normalizeIndianPhone,
@@ -11,7 +12,49 @@ import {
   validateUpiId,
 } from '../apps/web/src/lib/validation.ts'
 import { calculate1RM, calculateFitnessProfile, plateBreakdown } from '../libs/config/src/fitnessMath.ts'
+import {
+  DEFAULT_SHIFT_POLICY,
+  formatClock12,
+  getSessionShiftInfo,
+  isSessionPastAutoCheckout,
+  validateShiftPolicy,
+} from '../libs/config/src/attendanceShift.ts'
 import { buildMemberQrPayload, encodeQrMatrix, parseMemberQrPayload } from '../apps/web/src/lib/qr.ts'
+import {
+  buildGpayDeepLink,
+  buildPaytmDeepLink,
+  buildPhonePeDeepLink,
+  buildPublicUpiPayUrl,
+  buildUpiDeepLink,
+  generateQrMatrix,
+  generateQrSvg,
+  isValidUpiId,
+} from '../libs/config/src/upi.ts'
+import { jpegBytesToPdf, jpegPagesToPdf } from '../libs/config/src/pdfWriter.ts'
+import {
+  calculateDailyNutritionTargets,
+  INDIAN_FOODS,
+  macroPct,
+  scaleFoodToEntry,
+  searchIndianFoods,
+  sumLoggedFoods,
+} from '../libs/config/src/nutritionEngine.ts'
+import {
+  estimateWalkingBurnKcal,
+  EXERCISE_LIBRARY,
+  EXERCISE_MODELS,
+  EXERCISE_VIDEOS,
+  formatExerciseLine,
+  INDIAN_RECIPES,
+  inferExerciseAnimation,
+  inferExerciseDetails,
+  inferExerciseModelId,
+  inferExerciseVideo,
+  programCoverImage,
+  searchExercises,
+  stepsToKm,
+  WALKING_PLANS,
+} from '../libs/config/src/exerciseAndRecipeLibrary.ts'
 import { bumpVersion, formatChangelog, parseTag } from '../tools/release-version.mjs'
 
 test('sanitizeString strips control, null, and bidi chars and trims', () => {
@@ -131,4 +174,266 @@ test('tag-only semver release calculator bumps versions cleanly', () => {
   ])
   assert(notes.includes('### Features'))
   assert(notes.includes('### Fixes & Performance'))
+})
+
+test('attendanceShift classifies IST morning/evening/late shifts and validates shift order', () => {
+  assert.equal(formatClock12('11:00'), '11:00 AM')
+  assert.equal(formatClock12('12:00'), '12:00 PM')
+  assert.equal(formatClock12('22:30:00'), '10:30 PM')
+
+  // Morning check-in strictly before 11:00 AM IST -> 12:00 PM IST
+  const morning = getSessionShiftInfo('2026-12-16T08:15:00+05:30', DEFAULT_SHIFT_POLICY)
+  assert.equal(morning.shift, 'morning')
+  assert.equal(morning.autoCheckoutAt, '2026-12-16T12:00:00+05:30')
+  assert.equal(morning.autoCheckoutLabel, '12:00 PM')
+  assert.equal(isSessionPastAutoCheckout('2026-12-16T08:15:00+05:30', DEFAULT_SHIFT_POLICY, Date.parse('2026-12-16T11:59:59+05:30')), false)
+  assert.equal(isSessionPastAutoCheckout('2026-12-16T08:15:00+05:30', DEFAULT_SHIFT_POLICY, Date.parse('2026-12-16T12:00:00+05:30')), true)
+
+  // Boundary: 10:59:59 IST is still morning; 11:00:00 IST is evening
+  assert.equal(getSessionShiftInfo('2026-12-16T10:59:59+05:30').shift, 'morning')
+  const atEleven = getSessionShiftInfo('2026-12-16T11:00:00+05:30')
+  assert.equal(atEleven.shift, 'evening')
+  assert.equal(atEleven.autoCheckoutAt, '2026-12-16T22:30:00+05:30')
+  assert.equal(atEleven.autoCheckoutLabel, '10:30 PM')
+
+  // Evening check-in -> 10:30 PM IST
+  const evening = getSessionShiftInfo('2026-12-16T18:45:00+05:30')
+  assert.equal(evening.shift, 'evening')
+  assert.equal(evening.autoCheckoutAt, '2026-12-16T22:30:00+05:30')
+  assert.equal(isSessionPastAutoCheckout('2026-12-16T18:45:00+05:30', DEFAULT_SHIFT_POLICY, Date.parse('2026-12-16T22:29:59+05:30')), false)
+  assert.equal(isSessionPastAutoCheckout('2026-12-16T18:45:00+05:30', DEFAULT_SHIFT_POLICY, Date.parse('2026-12-16T22:30:00+05:30')), true)
+
+  // Late check-in after 10:30 PM -> 23:59:59 IST
+  const late = getSessionShiftInfo('2026-12-16T22:45:00+05:30')
+  assert.equal(late.shift, 'late')
+  assert.equal(late.autoCheckoutAt, '2026-12-16T23:59:59+05:30')
+
+  // Validation
+  assert.equal(validateShiftPolicy(DEFAULT_SHIFT_POLICY), null)
+  assert.notEqual(validateShiftPolicy({ morning_cutoff: '12:00', morning_checkout: '12:00', close_time: '22:30' }), null)
+  assert.notEqual(validateShiftPolicy({ morning_cutoff: '11:00', morning_checkout: '23:00', close_time: '22:30' }), null)
+  assert.notEqual(validateShiftPolicy({ morning_cutoff: 'bad', morning_checkout: '12:00', close_time: '22:30' }), null)
+})
+
+test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work for long payloads', () => {
+  assert.equal(isValidUpiId('tejaswini.fitness@upi'), true)
+  assert.equal(isValidUpiId('9355771777@pytes'), true)
+  assert.equal(isValidUpiId('javascript:alert(1)'), false)
+  assert.equal(isValidUpiId('not-a-vpa'), false)
+
+  const input = {
+    upiId: 'tejaswini.fitness@upi',
+    payeeName: 'Tejaswini Fitness',
+    amount: 2400,
+    note: 'TF-0008 Ananya Joshi Complete 3 months',
+    transactionRef: 'TF-0008-FEE',
+  }
+  const upi = buildUpiDeepLink(input)
+  assert(upi.startsWith('upi://pay?'))
+  assert(upi.includes('pa=tejaswini.fitness%40upi'))
+  assert(upi.includes('am=2400.00'))
+  assert(upi.includes('cu=INR'))
+  assert(upi.includes('tr=TF-0008-FEE'))
+  assert(buildGpayDeepLink(input).startsWith('tez://upi/pay?'))
+  assert(buildPhonePeDeepLink(input).startsWith('phonepe://pay?'))
+  assert(buildPaytmDeepLink(input).startsWith('paytmmp://pay?'))
+
+  const payUrl = buildPublicUpiPayUrl({
+    upiId: 'tejaswini.fitness@upi',
+    payeeName: 'Tejaswini Fitness',
+    amount: 2400,
+    refCode: 'TF-0008-FEE',
+    memberName: 'Ananya Joshi',
+    memberCode: 'TF-0008',
+    planName: 'Complete',
+    dueDate: '2026-12-20',
+    baseOrigin: 'https://tejaswini.shiftold.in/',
+  })
+  assert(payUrl.startsWith('https://tejaswini.shiftold.in/pay-upi?'))
+  assert(payUrl.includes('am=2400'))
+  assert(payUrl.includes('member=Ananya+Joshi'))
+
+  // Long UPI URI (~160 bytes) uses Version 8..10 cleanly without truncating or throwing
+  const longUpi = buildUpiDeepLink({
+    upiId: 'allfitnesshealthclub.official@okhdfcbank',
+    payeeName: 'All Fitness Health Club Shaktifarm',
+    amount: 4800,
+    note: 'AF-0124 Vikram Singh Bisht Complete Cardio and Strength 6 months renewal',
+    transactionRef: 'AF-0124-RENEWAL-2026',
+  })
+  assert(longUpi.length > 150)
+  const longMat = generateQrMatrix(longUpi)
+  assert(longMat.length >= 45 && longMat.length <= 57)
+  assert.equal(longMat[0][0], true)
+  assert.equal(longMat[longMat.length - 8][8], true)
+
+  const svg = generateQrSvg(upi, { sizePx: 220 })
+  assert(svg.startsWith('<svg '))
+  assert(svg.includes('width="220"'))
+})
+
+test('pdfWriter produces a standards-compliant PDF 1.4 binary with exact xref offsets', () => {
+  const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9])
+  const pdf = jpegBytesToPdf(fakeJpeg, 1240, 1754, {
+    title: 'Tejaswini Fitness Fee Bill (Test)',
+    author: 'Tejaswini Fitness',
+  })
+  const text = new TextDecoder('latin1').decode(pdf)
+  assert(text.startsWith('%PDF-1.4\n'))
+  assert(text.includes('/Subtype /Image /Width 1240 /Height 1754'))
+  assert(text.includes('/Filter /DCTDecode /Length 12'))
+  assert(text.includes('/Title (Tejaswini Fitness Fee Bill \\(Test\\))'))
+  assert(text.trimEnd().endsWith('%%EOF'))
+
+  // Verify xref table points to actual object headers in the byte stream
+  const startXrefMatch = /startxref\n(\d+)\n%%EOF/.exec(text)
+  assert(startXrefMatch, 'startxref offset present')
+  const xrefPos = Number(startXrefMatch[1])
+  assert.equal(text.slice(xrefPos, xrefPos + 4), 'xref')
+  const objOffsets = [...text.slice(xrefPos).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]))
+  assert.equal(objOffsets.length, 6)
+  objOffsets.forEach((off, idx) => {
+    assert(text.slice(off, off + 10).startsWith(`${idx + 1} 0 obj`), `Object ${idx + 1} offset mismatch`)
+  })
+
+  // Multi-page PDF verification (2 pages -> 9 objects + /Count 2)
+  const multi = jpegPagesToPdf(
+    [
+      { jpegBytes: fakeJpeg, widthPx: 1240, heightPx: 1754 },
+      { jpegBytes: fakeJpeg, widthPx: 1240, heightPx: 1754 },
+    ],
+    { title: '6-Day PPL Split', author: 'All Fitness' },
+  )
+  const multiText = new TextDecoder('latin1').decode(multi)
+  assert(multiText.includes('/Kids [3 0 R 6 0 R] /Count 2'))
+  const mStart = /startxref\n(\d+)\n%%EOF/.exec(multiText)
+  assert(mStart)
+  const mOffsets = [...multiText.slice(Number(mStart[1])).matchAll(/^(\d{10}) 00000 n $/gm)].map((m) => Number(m[1]))
+  assert.equal(mOffsets.length, 9)
+  mOffsets.forEach((off, idx) => {
+    assert(multiText.slice(off, off + 10).startsWith(`${idx + 1} 0 obj`), `Multi-page object ${idx + 1} offset mismatch`)
+  })
+})
+
+test('nutritionEngine provides Indian local food database, Hindi search, macro totals, and TDEE targets', () => {
+  assert(INDIAN_FOODS.length >= 40, 'Should provide 40+ Indian local foods')
+  const paneerHits = searchIndianFoods('पनीर', 'veg')
+  assert(paneerHits.length >= 1)
+  assert(paneerHits.every((f) => f.diet === 'veg'))
+  assert.equal(searchIndianFoods('chicken', 'veg').length, 0)
+  assert(searchIndianFoods('chicken', 'non_veg').length >= 2)
+
+  const paneer = INDIAN_FOODS.find((f) => f.id === 'paneer-100')
+  const roti = INDIAN_FOODS.find((f) => f.id === 'roti-wheat')
+  assert(paneer && roti)
+  const entries = [scaleFoodToEntry(paneer, 'Lunch', 1.5), scaleFoodToEntry(roti, 'Lunch', 2)]
+  const totals = sumLoggedFoods(entries)
+  assert.equal(totals.kcal, Math.round(paneer.kcal * 1.5) + roti.kcal * 2)
+  assert.equal(totals.protein_g, Math.round(paneer.protein_g * 1.5) + roti.protein_g * 2)
+
+  const cut = calculateDailyNutritionTargets({
+    weightKg: 78,
+    heightCm: 175,
+    age: 28,
+    sex: 'male',
+    goal: 'fat_loss',
+    daysPerWeek: 5,
+  })
+  const bulk = calculateDailyNutritionTargets({
+    weightKg: 78,
+    heightCm: 175,
+    age: 28,
+    sex: 'male',
+    goal: 'muscle_gain',
+    daysPerWeek: 5,
+  })
+  assert(cut.target_kcal < bulk.target_kcal)
+  assert(cut.target_protein_g >= 150)
+  assert(cut.target_water_l >= 3.5)
+  assert.equal(macroPct(100, 200), 50)
+  assert.equal(macroPct(300, 200), 100)
+})
+
+test('exerciseAndRecipeLibrary maps exercises to 3D animations, recipes, and walking burn math', () => {
+  assert(EXERCISE_LIBRARY.length >= 35, 'Should provide 35+ structured exercises')
+  assert(INDIAN_RECIPES.length >= 10, 'Should provide 10+ authentic Indian fitness recipes')
+  assert(WALKING_PLANS.length >= 6, 'Should provide 6+ walking and daily step protocols')
+
+  assert.equal(inferExerciseAnimation('Barbell Back Squat — 4 × 8'), 'squat')
+  assert.equal(inferExerciseAnimation('Incline Dumbbell Bench Press'), 'bench')
+  assert.equal(inferExerciseAnimation('Romanian Deadlift (RDL) — 3 × 10'), 'deadlift')
+  assert.equal(inferExerciseAnimation('Wide-Grip Lat Pulldown'), 'pulldown')
+  assert.equal(inferExerciseAnimation('Seated Cable Row — 4 × 12'), 'row')
+  assert.equal(inferExerciseAnimation('Standing Overhead Press'), 'ohp')
+  assert.equal(inferExerciseAnimation('EZ-Bar Bicep Curl'), 'curl')
+  assert.equal(inferExerciseAnimation('Bulgarian Split Squat / Walking Lunges'), 'lunge')
+  assert.equal(inferExerciseAnimation('Forearm Plank Hold — 3 × 60s'), 'plank')
+  assert.equal(inferExerciseAnimation('12-3-30 Incline Treadmill Walk'), 'walk')
+
+  const details = inferExerciseDetails('Barbell Back Squat — 4 × 8 · Rest 150s')
+  assert.equal(details.anim, 'squat')
+  assert.equal(details.modelId, 'back_squat')
+  assert.equal(details.modelUrl, '/models/exercises/back_squat.glb')
+  assert.equal(details.thumbUrl, '/models/thumbs/back_squat.png')
+  assert.equal(details.muscleGroup, 'Legs')
+  assert(details.cue.length > 10)
+
+  // Verify all 19 open-source GLB models and Cycles studio thumbnails exist on disk
+  const models = Object.values(EXERCISE_MODELS)
+  assert(models.length >= 19)
+  for (const m of models) {
+    assert(existsSync(`apps/web/public${m.modelUrl}`), `Missing GLB: ${m.modelUrl}`)
+    assert(existsSync(`apps/web/public${m.thumbUrl}`), `Missing thumb: ${m.thumbUrl}`)
+  }
+  assert.equal(inferExerciseModelId('Romanian Deadlift (RDL)'), 'romanian_deadlift')
+  assert.equal(inferExerciseModelId('Dumbbell Hammer Curls'), 'hammer_curl')
+  assert.equal(inferExerciseModelId('Seated Dumbbell Shoulder Press'), 'dumbbell_shoulder_press')
+  assert.equal(inferExerciseModelId('12-3-30 Incline Treadmill Walk'), 'walk')
+  assert.equal(inferExerciseModelId('Zone-2 Treadmill Jog'), 'run')
+  assert.equal(inferExerciseModelId('Kettlebell Swing'), 'kettlebell_swing')
+
+  assert.equal(programCoverImage('diet', 'Desi Veg Cut'), '/images/foods/paneer_bhurji.jpg')
+  assert.equal(programCoverImage('diet', 'Eggetarian Recomp'), '/images/foods/egg_bhurji.jpg')
+  assert.equal(programCoverImage('diet', 'Non-Veg High Protein'), '/images/foods/tandoori_chicken.jpg')
+  assert.equal(programCoverImage('workout', '12-3-30 Walk & Fat Loss'), '/images/cardio.jpg')
+
+  // Verify all 13 open-source exercise videos, 44 Indian food photos, and 10 recipe photos exist on disk
+  const videos = Object.values(EXERCISE_VIDEOS)
+  assert(videos.length >= 13)
+  for (const v of videos) {
+    assert(existsSync(`apps/web/public${v.videoUrl}`), `Missing video: ${v.videoUrl}`)
+  }
+  for (const f of INDIAN_FOODS) {
+    assert(f.image.startsWith('/images/foods/'), `Food ${f.id} missing /images/foods/ photo`)
+    assert(existsSync(`apps/web/public${f.image}`), `Missing food photo: ${f.image}`)
+  }
+  for (const r of INDIAN_RECIPES) {
+    assert(r.image.startsWith('/images/foods/'), `Recipe ${r.id} missing /images/foods/ photo`)
+    assert(existsSync(`apps/web/public${r.image}`), `Missing recipe photo: ${r.image}`)
+    assert(r.hindiTitle && r.hindiTitle.length > 2, `Recipe ${r.id} missing hindiTitle`)
+    assert(Array.isArray(r.hindiIngredients) && r.hindiIngredients.length === r.ingredients.length, `Recipe ${r.id} missing full hindiIngredients`)
+    assert(Array.isArray(r.hindiSteps) && r.hindiSteps.length === r.steps.length, `Recipe ${r.id} missing full hindiSteps`)
+    assert(r.hindiCoachTip && r.hindiCoachTip.length > 5, `Recipe ${r.id} missing hindiCoachTip`)
+  }
+  for (const w of WALKING_PLANS) {
+    assert(w.hindiTitle && w.hindiTitle.length > 2, `Walking plan ${w.id} missing hindiTitle`)
+    assert(Array.isArray(w.hindiSchedule) && w.hindiSchedule.length === w.schedule.length, `Walking plan ${w.id} missing full hindiSchedule`)
+    assert(Array.isArray(w.hindiCoachTips) && w.hindiCoachTips.length === w.coachTips.length, `Walking plan ${w.id} missing full hindiCoachTips`)
+  }
+  for (const ex of EXERCISE_LIBRARY) {
+    assert(ex.hindiName && ex.hindiName.length > 2, `Exercise ${ex.id} missing hindiName`)
+    assert(ex.hindiCue && ex.hindiCue.length > 5, `Exercise ${ex.id} missing hindiCue`)
+  }
+  assert.equal(inferExerciseVideo('Barbell Bench Press').id, 'bench_press')
+  assert.equal(inferExerciseVideo('Wide-Grip Lat Pulldown').id, 'lat_pulldown')
+  assert.equal(inferExerciseVideo('Incline Dumbbell Press').id, 'incline_press')
+  assert.equal(searchExercises('squat', 'Legs').length >= 2, true)
+  assert.equal(formatExerciseLine({ name: 'Lat Pulldown', sets: 4, reps: '10', rest: '75s' }), 'Lat Pulldown — 4 × 10 · Rest 75s')
+
+  // Walking physics
+  assert.equal(stepsToKm(10000), 7.6)
+  const flatBurn = estimateWalkingBurnKcal(10000, 70, 0)
+  const inclineBurn = estimateWalkingBurnKcal(10000, 70, 12)
+  assert.equal(flatBurn, 400)
+  assert(inclineBurn > flatBurn * 1.5, '12% incline should burn substantially more calories than flat ground')
 })

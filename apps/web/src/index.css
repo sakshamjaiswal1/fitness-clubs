@@ -14,6 +14,14 @@ body:has(#top) { background: var(--color-ink); overflow-x: hidden; }
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: none; }
   }
+  @keyframes sheet-up {
+    from { opacity: 0.6; transform: translateY(28px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes shimmer-slide {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(220%); }
+  }
   @keyframes pulse-dot {
     0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb,var(--color-lime) 55%,transparent); }
     50% { box-shadow: 0 0 0 6px color-mix(in srgb,var(--color-lime) 0%,transparent); }
@@ -21,18 +29,24 @@ body:has(#top) { background: var(--color-ink); overflow-x: hidden; }
 }
 
 @layer base {
-  html, body, #root { height: 100%; }
+  html, body, #root { height: 100%; height: 100dvh; }
+  html { overflow-x: clip; -webkit-text-size-adjust: 100%; }
   body {
     background: radial-gradient(ellipse at top left, color-mix(in srgb, var(--color-primary) 12%, transparent), transparent 55%), var(--color-ink);
     color: var(--color-copy);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overflow-x: clip;
     font-feature-settings: "cv11", "ss01";
   }
   ::selection { background: color-mix(in srgb,var(--color-primary) 45%,transparent); }
   input, select, textarea, button { font: inherit; color: inherit; }
   input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.7); cursor: pointer; }
   * { scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
 }
 
 @layer components {

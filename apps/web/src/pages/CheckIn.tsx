@@ -2,17 +2,54 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { toast } from 'sonner'
-import { Camera, CameraOff, DoorOpen, Flame, LogOut, QrCode, Search, Timer, UserX, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Camera,
+  CameraOff,
+  Check,
+  CheckSquare,
+  Clock,
+  DoorOpen,
+  Flame,
+  LogOut,
+  Moon,
+  QrCode,
+  RefreshCw,
+  Search,
+  Square,
+  Sun,
+  Timer,
+  Users,
+  UserX,
+  X,
+} from 'lucide-react'
+import {
+  formatClock12,
+  getSessionShiftInfo,
+  resolveShiftPolicy,
+  type ShiftPolicy,
+} from '@config/attendanceShift'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Empty, Input, PlateAvatar, SectionTitle, Skeleton, Stamp } from '@/components/ui'
-import { useCheckIn, useCheckOut, useHourlyAttendance, useMembers, useTodayAttendance } from '@/lib/queries'
+import { GlideTabs, HoldToConfirmButton, ProgressButton, SkeletonHandoff } from '@/components/interactions'
+import {
+  useAutoCheckout,
+  useBulkCheckIn,
+  useBulkCheckOut,
+  useCheckIn,
+  useCheckOut,
+  useHourlyAttendance,
+  useMembers,
+  useSettings,
+  useTodayAttendance,
+} from '@/lib/queries'
 import { elapsed, fmtTime, inr, memberCode } from '@/lib/format'
 import { parseMemberQrPayload } from '@/lib/qr'
 import type { MemberOverview } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 function useNow(ms = 30_000) {
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), ms)
     return () => clearInterval(id)
@@ -20,7 +57,70 @@ function useNow(ms = 30_000) {
   return now
 }
 
-function MemberTile({ m, onCheckIn, busy }: { m: MemberOverview; onCheckIn: () => void; busy: boolean }) {
+type DeskFilter = 'regulars' | 'active' | 'all'
+
+function ShiftPolicyStrip({
+  policy,
+  now,
+  onSync,
+}: {
+  policy: ShiftPolicy
+  now: number
+  onSync: () => Promise<void> | void
+}) {
+  const currentShift = useMemo(() => getSessionShiftInfo(new Date(now).toISOString(), policy), [now, policy])
+
+  return (
+    <div className="panel mb-3.5 flex flex-col gap-2.5 px-3.5 py-2.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
+      <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:gap-3 sm:px-0">
+        <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-wider text-mute uppercase sm:text-[11px]">
+          <Clock className="size-3.5 text-primary" />
+          Auto Out · IST
+        </span>
+        <span
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[11px] whitespace-nowrap sm:px-2.5 sm:text-[11.5px]',
+            currentShift.shift === 'morning'
+              ? 'border-primary/50 bg-primary/15 text-white'
+              : 'border-line-soft bg-ink/60 text-silver',
+          )}
+        >
+          <Sun className="size-3 text-amber sm:size-3.5" />
+          AM (&lt;{formatClock12(policy.morning_cutoff)}) → {formatClock12(policy.morning_checkout)}
+        </span>
+        <span
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 font-mono text-[11px] whitespace-nowrap sm:px-2.5 sm:text-[11.5px]',
+            currentShift.shift === 'evening'
+              ? 'border-primary/50 bg-primary/15 text-white'
+              : 'border-line-soft bg-ink/60 text-silver',
+          )}
+        >
+          <Moon className="size-3 text-lime sm:size-3.5" />
+          PM ({formatClock12(policy.morning_cutoff)}+) → {formatClock12(policy.close_time)}
+        </span>
+      </div>
+      <ProgressButton size="sm" variant="outline" doneLabel="Synced" onAction={onSync} className="w-full shrink-0 sm:w-auto">
+        <RefreshCw className="size-3.5" />
+        Sync shifts
+      </ProgressButton>
+    </div>
+  )
+}
+
+function MemberTile({
+  m,
+  selected,
+  onToggleSelect,
+  onCheckIn,
+  busy,
+}: {
+  m: MemberOverview
+  selected: boolean
+  onToggleSelect: () => void
+  onCheckIn: () => void
+  busy: boolean
+}) {
   const blocked = m.status === 'expired' || m.status === 'new'
   return (
     <motion.div
@@ -29,23 +129,54 @@ function MemberTile({ m, onCheckIn, busy }: { m: MemberOverview; onCheckIn: () =
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.97 }}
       transition={{ duration: 0.18 }}
-      className="panel flex min-w-0 items-center gap-3 p-3"
+      className={cn(
+        'panel flex min-w-0 items-center gap-2.5 p-3 transition-colors',
+        selected && 'border-primary/60 bg-primary/[0.08]',
+      )}
     >
-      <PlateAvatar name={m.full_name} gender={m.gender} size={44} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[14.5px] font-medium text-white">{m.full_name}</div>
-        <div className="mt-1 flex min-w-0 items-center gap-2">
-          <span className="shrink-0 font-mono text-[11px] text-dim">{memberCode(m.member_no)}</span>
-          {blocked ? (
-            <Stamp status={m.status === 'new' ? 'new' : 'expired'}>{m.status === 'new' ? 'No plan' : 'Expired'}</Stamp>
-          ) : m.overdue_amount > 0 ? (
-            <Stamp status="overdue">{inr(m.overdue_amount)}</Stamp>
-          ) : m.status === 'expiring' ? (
-            <Stamp status="expiring">{m.days_left}d left</Stamp>
-          ) : null}
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={selected}
+        aria-label={`Select ${m.full_name} for bulk check-in`}
+        onClick={onToggleSelect}
+        className={cn(
+          'grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg border transition-colors',
+          selected
+            ? 'border-primary bg-primary text-white'
+            : 'border-line bg-ink/70 text-transparent hover:border-primary/60',
+        )}
+      >
+        <Check className="size-4" />
+      </button>
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={onToggleSelect}
+        onKeyDown={(e) => {
+          if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault()
+            onToggleSelect()
+          }
+        }}
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 outline-none"
+      >
+        <PlateAvatar name={m.full_name} gender={m.gender} size={42} />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[14.5px] font-medium text-white">{m.full_name}</div>
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+            <span className="shrink-0 font-mono text-[11px] text-dim">{memberCode(m.member_no)}</span>
+            {blocked ? (
+              <Stamp status={m.status === 'new' ? 'new' : 'expired'}>{m.status === 'new' ? 'No plan' : 'Expired'}</Stamp>
+            ) : m.overdue_amount > 0 ? (
+              <Stamp status="overdue">{inr(m.overdue_amount)}</Stamp>
+            ) : m.status === 'expiring' ? (
+              <Stamp status="expiring">{m.days_left}d left</Stamp>
+            ) : null}
+          </div>
         </div>
       </div>
-      <Button onClick={onCheckIn} loading={busy} variant={blocked ? 'outline' : 'primary'} className="px-3.5">
+      <Button onClick={onCheckIn} loading={busy} variant={blocked ? 'outline' : 'primary'} className="shrink-0 px-3">
         <DoorOpen className="size-4" />
         In
       </Button>
@@ -252,46 +383,146 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
 export default function CheckIn() {
   const members = useMembers()
   const today = useTodayAttendance()
+  const settings = useSettings()
   const checkIn = useCheckIn()
   const checkOut = useCheckOut()
+  const bulkCheckIn = useBulkCheckIn()
+  const bulkCheckOut = useBulkCheckOut()
+  const autoCheckout = useAutoCheckout()
   const [params, setParams] = useSearchParams()
   const mode = (params.get('m') as 'desk' | 'qr' | 'peak') || 'desk'
   const [q, setQ] = useState('')
+  const [filter, setFilter] = useState<DeskFilter>('regulars')
   const [pending, setPending] = useState<string | null>(null)
+  const [selectedIn, setSelectedIn] = useState<Set<string>>(() => new Set())
+  const [selectedOut, setSelectedOut] = useState<Set<string>>(() => new Set())
+  const [mobilePane, setMobilePane] = useState<'desk' | 'floor'>('desk')
   const input = useRef<HTMLInputElement>(null)
   const now = useNow()
+
+  const shiftPolicy = useMemo(() => resolveShiftPolicy(settings.data), [settings.data])
 
   const openMap = useMemo(
     () => new Map((today.data ?? []).filter((a) => !a.check_out).map((a) => [a.member_id, a])),
     [today.data],
   )
-  const floor = (today.data ?? []).filter((a) => !a.check_out)
-  const done = (today.data ?? []).filter((a) => a.check_out)
+  const floor = useMemo(() => (today.data ?? []).filter((a) => !a.check_out), [today.data])
+  const done = useMemo(() => (today.data ?? []).filter((a) => a.check_out), [today.data])
+
+  const memberById = useMemo(() => new Map((members.data ?? []).map((m) => [m.id, m])), [members.data])
 
   const results = useMemo(() => {
     const list = (members.data ?? []).filter((m) => !m.archived && !openMap.has(m.id))
     const needle = q.trim().toLowerCase()
-    if (!needle) {
+    if (needle) {
+      const digits = needle.replace(/\D/g, '')
       return list
-        .filter((m) => m.last_check_in && (m.status === 'active' || m.status === 'expiring'))
-        .sort((a, b) => (b.last_check_in ?? '').localeCompare(a.last_check_in ?? ''))
-        .slice(0, 12)
+        .filter(
+          (m) =>
+            m.full_name.toLowerCase().includes(needle) ||
+            (digits.length >= 3 && (m.phone.includes(digits) || String(m.member_no) === digits.replace(/^0+/, ''))) ||
+            memberCode(m.member_no).toLowerCase() === needle,
+        )
+        .slice(0, 40)
     }
-    const digits = needle.replace(/\D/g, '')
+    if (filter === 'active') {
+      return list
+        .filter((m) => m.status === 'active' || m.status === 'expiring')
+        .sort((a, b) => a.full_name.localeCompare(b.full_name))
+        .slice(0, 60)
+    }
+    if (filter === 'all') {
+      return list.slice(0, 60)
+    }
     return list
-      .filter(
-        (m) =>
-          m.full_name.toLowerCase().includes(needle) ||
-          (digits.length >= 3 && (m.phone.includes(digits) || String(m.member_no) === digits.replace(/^0+/, ''))) ||
-          memberCode(m.member_no).toLowerCase() === needle,
-      )
-      .slice(0, 12)
-  }, [members.data, openMap, q])
+      .filter((m) => m.last_check_in && (m.status === 'active' || m.status === 'expiring'))
+      .sort((a, b) => (b.last_check_in ?? '').localeCompare(a.last_check_in ?? ''))
+      .slice(0, 16)
+  }, [members.data, openMap, q, filter])
+
+  // Prune selections that are no longer eligible (e.g. checked in or checked out externally)
+  const activeSelectedIn = useMemo(() => {
+    const next: string[] = []
+    for (const id of selectedIn) {
+      const m = memberById.get(id)
+      if (m && !m.archived && !openMap.has(id)) next.push(id)
+    }
+    return next
+  }, [selectedIn, memberById, openMap])
+
+  const activeSelectedInSet = useMemo(() => new Set(activeSelectedIn), [activeSelectedIn])
+
+  const selectedBlockedCount = useMemo(
+    () =>
+      activeSelectedIn.filter((id) => {
+        const m = memberById.get(id)
+        return m && (m.status === 'expired' || m.status === 'new')
+      }).length,
+    [activeSelectedIn, memberById],
+  )
+
+  const floorIdSet = useMemo(() => new Set(floor.map((a) => a.id)), [floor])
+  const activeSelectedOut = useMemo(() => {
+    const next: string[] = []
+    for (const id of selectedOut) {
+      if (floorIdSet.has(id)) next.push(id)
+    }
+    return next
+  }, [selectedOut, floorIdSet])
+
+  const activeSelectedOutSet = useMemo(() => new Set(activeSelectedOut), [activeSelectedOut])
+
+  const allVisibleSelected = results.length > 0 && results.every((m) => activeSelectedInSet.has(m.id))
+  const allFloorSelected = floor.length > 0 && floor.every((a) => activeSelectedOutSet.has(a.id))
+
+  const toggleSelectIn = (memberId: string) => {
+    setSelectedIn((prev) => {
+      const next = new Set(prev)
+      if (next.has(memberId)) next.delete(memberId)
+      else next.add(memberId)
+      return next
+    })
+  }
+
+  const toggleSelectVisible = () => {
+    setSelectedIn((prev) => {
+      const next = new Set(prev)
+      if (allVisibleSelected) {
+        for (const m of results) next.delete(m.id)
+      } else {
+        for (const m of results) next.add(m.id)
+      }
+      return next
+    })
+  }
+
+  const toggleSelectOut = (attendanceId: string) => {
+    setSelectedOut((prev) => {
+      const next = new Set(prev)
+      if (next.has(attendanceId)) next.delete(attendanceId)
+      else next.add(attendanceId)
+      return next
+    })
+  }
+
+  const toggleSelectAllFloor = () => {
+    if (allFloorSelected) {
+      setSelectedOut(new Set())
+    } else {
+      setSelectedOut(new Set(floor.map((a) => a.id)))
+    }
+  }
 
   const doIn = async (m: MemberOverview) => {
     setPending(m.id)
     try {
       await checkIn.mutateAsync(m.id)
+      setSelectedIn((prev) => {
+        if (!prev.has(m.id)) return prev
+        const next = new Set(prev)
+        next.delete(m.id)
+        return next
+      })
       if (m.status === 'expired' || m.status === 'new') {
         toast.warning(`${m.full_name} checked in — plan is ${m.status === 'new' ? 'not started' : 'expired'}!`)
       } else if (m.overdue_amount > 0) {
@@ -305,6 +536,52 @@ export default function CheckIn() {
       toast.error((e as Error).message)
     } finally {
       setPending(null)
+    }
+  }
+
+  const doBulkIn = async () => {
+    if (activeSelectedIn.length === 0) return
+    try {
+      const res = await bulkCheckIn.mutateAsync(activeSelectedIn)
+      const checkedMembers = res.member_ids.map((id) => memberById.get(id)).filter((m): m is MemberOverview => !!m)
+      const blocked = checkedMembers.filter((m) => m.status === 'expired' || m.status === 'new').length
+      const parts = [`Checked in ${res.checked_in} member${res.checked_in === 1 ? '' : 's'}`]
+      if (res.already_in > 0) parts.push(`${res.already_in} already on floor`)
+      if (res.skipped > 0) parts.push(`${res.skipped} skipped`)
+      if (blocked > 0) {
+        toast.warning(`${parts.join(' · ')} (${blocked} with expired/no plan)`)
+      } else if (res.checked_in > 0) {
+        toast.success(parts.join(' · '))
+      } else {
+        toast.info(parts.join(' · '))
+      }
+      setSelectedIn(new Set())
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const doBulkOut = async (ids: string[]) => {
+    if (ids.length === 0) return
+    try {
+      const res = await bulkCheckOut.mutateAsync(ids)
+      toast.success(`Checked out ${res.checked_out} member${res.checked_out === 1 ? '' : 's'}`)
+      setSelectedOut(new Set())
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const doSyncAutoCheckout = async () => {
+    try {
+      const count = await autoCheckout.mutateAsync()
+      if (count > 0) {
+        toast.success(`Auto checked out ${count} shift-expired visit${count === 1 ? '' : 's'}`)
+      } else {
+        toast.info('All open visits are within their shift window')
+      }
+    } catch (e) {
+      toast.error((e as Error).message)
     }
   }
 
@@ -339,38 +616,68 @@ export default function CheckIn() {
         kicker={`${today.data?.length ?? 0} today`}
         title="Check-in"
         actions={
-          <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1">
-            {(
-              [
-                ['desk', 'Desk Search', Search],
-                ['qr', 'QR Scan', QrCode],
-                ['peak', 'Peak Hours', Flame],
-              ] as const
-            ).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setParams(id === 'desk' ? {} : { m: id }, { replace: true })}
-                className={cn(
-                  'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-xs font-medium whitespace-nowrap transition-colors',
-                  mode === id
-                    ? 'bg-iron text-white shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-primary)_50%,transparent)]'
-                    : 'text-mute hover:text-silver',
-                )}
-              >
-                <Icon className="size-3.5" />
-                {label}
-              </button>
-            ))}
-          </div>
+          <GlideTabs
+            size="sm"
+            value={mode}
+            onChange={(id) => setParams(id === 'desk' ? {} : { m: id }, { replace: true })}
+            items={[
+              { id: 'desk', label: <><Search className="size-3.5" /><span>Desk Search</span></> },
+              { id: 'qr', label: <><QrCode className="size-3.5" /><span>QR Scan</span></> },
+              { id: 'peak', label: <><Flame className="size-3.5" /><span>Peak Hours</span></> },
+            ]}
+          />
         }
       />
+
+      {mode !== 'peak' && (
+        <ShiftPolicyStrip
+          policy={shiftPolicy}
+          now={now}
+          onSync={doSyncAutoCheckout}
+        />
+      )}
 
       {mode === 'peak' ? (
         <PeakHoursGrid />
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-          <section className="min-w-0">
+        <>
+          {/* Mobile Pane Switcher: GlideTabs between Check-In Desk & On the Floor */}
+          <div className="mb-3 xl:hidden">
+            <GlideTabs
+              fullWidth
+              value={mobilePane}
+              onChange={setMobilePane}
+              tone={mobilePane === 'floor' ? 'lime' : 'primary'}
+              items={[
+                {
+                  id: 'desk',
+                  label: (
+                    <>
+                      <DoorOpen className="size-3.5" />
+                      <span>{mode === 'qr' ? 'QR Scanner' : 'Check-In Desk'}</span>
+                    </>
+                  ),
+                },
+                {
+                  id: 'floor',
+                  label: (
+                    <>
+                      <Timer className="size-3.5 text-lime" />
+                      <span>On Floor</span>
+                    </>
+                  ),
+                  badge: (
+                    <span className="num rounded-md bg-lime/15 px-1.5 py-0.5 font-mono text-[10.5px] text-lime">
+                      {floor.length}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <section className={cn('min-w-0', mobilePane !== 'desk' && 'hidden xl:block')}>
             {mode === 'qr' ? (
               <QrScannerPanel onCode={handleQrRaw} />
             ) : (
@@ -385,7 +692,9 @@ export default function CheckIn() {
                       value={q}
                       onChange={(e) => setQ(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter' && results.length === 1) doIn(results[0]!)
+                        if (e.key === 'Enter' && results.length === 1 && activeSelectedIn.length === 0) {
+                          doIn(results[0]!)
+                        }
                         if (e.key === 'Escape') setQ('')
                       }}
                       placeholder="Name, phone or member no."
@@ -393,6 +702,7 @@ export default function CheckIn() {
                     />
                     {q && (
                       <button
+                        type="button"
                         onClick={() => setQ('')}
                         className="absolute right-2 grid size-10 cursor-pointer place-items-center rounded-xl text-mute hover:bg-white/5 hover:text-white"
                         aria-label="Clear"
@@ -403,31 +713,129 @@ export default function CheckIn() {
                   </div>
                 </div>
 
-                <div className="mt-4">
-                  <SectionTitle className="mb-3">{q ? 'Results' : 'Regulars'}</SectionTitle>
-                  {members.isLoading ? (
-                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                      {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[70px] rounded-[18px]" />)}
-                    </div>
-                  ) : results.length === 0 ? (
-                    <div className="panel">
-                      <Empty icon={<UserX className="size-5" />} label="No match" />
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
-                      <AnimatePresence mode="popLayout">
-                        {results.map((m) => (
-                          <MemberTile key={m.id} m={m} busy={pending === m.id} onCheckIn={() => doIn(m)} />
-                        ))}
-                      </AnimatePresence>
-                    </div>
+                <AnimatePresence>
+                  {activeSelectedIn.length > 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: 12 }}
+                      className="panel fixed inset-x-3 bottom-[calc(4.6rem+env(safe-area-inset-bottom))] z-30 flex flex-col gap-2.5 border-primary/60 bg-coal/95 p-3 shadow-[0_12px_36px_-8px_color-mix(in_srgb,var(--color-black)_85%,transparent)] backdrop-blur-md sm:flex-row sm:items-center sm:justify-between xl:static xl:mt-3 xl:bg-primary/[0.08] xl:shadow-none"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-white">
+                          <Users className="size-4 text-primary" />
+                          {activeSelectedIn.length} selected for bulk check-in
+                        </span>
+                        {selectedBlockedCount > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-md border border-amber/35 bg-amber/10 px-2 py-0.5 font-mono text-[11px] text-amber">
+                            <AlertTriangle className="size-3" />
+                            {selectedBlockedCount} expired / no plan
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setSelectedIn(new Set())}
+                          disabled={bulkCheckIn.isPending}
+                        >
+                          Clear
+                        </Button>
+                        <Button
+                          size="sm"
+                          loading={bulkCheckIn.isPending}
+                          onClick={doBulkIn}
+                          className="flex-1 sm:flex-none"
+                        >
+                          <DoorOpen className="size-4" />
+                          Bulk Check-In ({activeSelectedIn.length})
+                        </Button>
+                      </div>
+                    </motion.div>
                   )}
+                </AnimatePresence>
+
+                <div className="mt-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <SectionTitle>
+                        {q ? `Results (${results.length})` : filter === 'regulars' ? 'Regulars' : filter === 'active' ? 'Active Roll' : 'All Members'}
+                      </SectionTitle>
+                      {!q && (
+                        <div className="flex gap-1 rounded-lg border border-line-soft bg-coal p-0.5">
+                          {(
+                            [
+                              ['regulars', 'Regulars'],
+                              ['active', 'Active'],
+                              ['all', 'All'],
+                            ] as const
+                          ).map(([id, label]) => (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => setFilter(id)}
+                              className={cn(
+                                'h-7 cursor-pointer rounded-md px-2.5 text-[11.5px] font-medium transition-colors',
+                                filter === id ? 'bg-iron text-white' : 'text-mute hover:text-silver',
+                              )}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {results.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={toggleSelectVisible}
+                        className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line-soft bg-coal px-2.5 text-xs font-medium text-silver transition-colors hover:border-primary/50 hover:text-white"
+                      >
+                        {allVisibleSelected ? <CheckSquare className="size-3.5 text-primary" /> : <Square className="size-3.5 text-mute" />}
+                        {allVisibleSelected ? 'Unselect visible' : `Select visible (${results.length})`}
+                      </button>
+                    )}
+                  </div>
+
+                  <SkeletonHandoff
+                    loading={members.isLoading}
+                    skeleton={
+                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                        {Array.from({ length: 6 }, (_, i) => (
+                          <Skeleton key={i} className="h-[70px] rounded-[18px]" />
+                        ))}
+                      </div>
+                    }
+                  >
+                    {results.length === 0 ? (
+                      <div className="panel">
+                        <Empty icon={<UserX className="size-5" />} label={q ? 'No match' : 'Everyone in this filter is already on the floor'} />
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                        <AnimatePresence mode="popLayout">
+                          {results.map((m) => (
+                            <MemberTile
+                              key={m.id}
+                              m={m}
+                              selected={activeSelectedInSet.has(m.id)}
+                              onToggleSelect={() => toggleSelectIn(m.id)}
+                              busy={pending === m.id}
+                              onCheckIn={() => doIn(m)}
+                            />
+                          ))}
+                        </AnimatePresence>
+                      </div>
+                    )}
+                  </SkeletonHandoff>
                 </div>
               </>
             )}
           </section>
 
-          <section className="panel flex min-w-0 flex-col self-start p-4 sm:p-5">
+          <section className={cn('panel flex min-w-0 flex-col self-start p-4 sm:p-5', mobilePane !== 'floor' && 'hidden xl:flex')}>
             <SectionTitle
               action={
                 <span className="flex items-center gap-2 font-mono text-[13px] text-lime">
@@ -438,6 +846,54 @@ export default function CheckIn() {
             >
               On the floor
             </SectionTitle>
+
+            {floor.length > 0 && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-soft bg-ink/60 px-2.5 py-2">
+                <button
+                  type="button"
+                  onClick={toggleSelectAllFloor}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-silver transition-colors hover:bg-white/[0.04] hover:text-white"
+                >
+                  {allFloorSelected ? <CheckSquare className="size-4 text-primary" /> : <Square className="size-4 text-mute" />}
+                  {activeSelectedOut.length > 0 ? `${activeSelectedOut.length} selected` : 'Select all'}
+                </button>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeSelectedOut.length > 0 ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setSelectedOut(new Set())}
+                        disabled={bulkCheckOut.isPending}
+                      >
+                        Clear
+                      </Button>
+                      <Button
+                        size="sm"
+                        loading={bulkCheckOut.isPending}
+                        onClick={() => doBulkOut(activeSelectedOut)}
+                      >
+                        <LogOut className="size-3.5" />
+                        Bulk Out ({activeSelectedOut.length})
+                      </Button>
+                    </>
+                  ) : floor.length > 1 ? (
+                    <HoldToConfirmButton
+                      size="sm"
+                      variant="danger"
+                      holdingLabel={`Releasing ${floor.length}…`}
+                      disabled={bulkCheckOut.isPending}
+                      onConfirm={() => doBulkOut(floor.map((a) => a.id))}
+                    >
+                      <LogOut className="size-3.5" />
+                      Hold: Out All ({floor.length})
+                    </HoldToConfirmButton>
+                  ) : null}
+                </div>
+              </div>
+            )}
+
             <div className="mt-3 flex flex-col gap-1">
               {today.isLoading ? (
                 <Skeleton className="h-28" />
@@ -445,37 +901,83 @@ export default function CheckIn() {
                 <Empty icon={<Timer className="size-5" />} label="Nobody in right now" />
               ) : (
                 <AnimatePresence initial={false}>
-                  {floor.map((a) => (
-                    <motion.div
-                      key={a.id}
-                      layout
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: 8 }}
-                      className="flex min-h-14 min-w-0 items-center gap-3 rounded-xl px-1 py-1.5"
-                    >
-                      <Link to={`/admin/members/${a.members.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-                        <PlateAvatar name={a.members.full_name} gender={a.members.gender} size={38} />
-                        <div className="min-w-0">
-                          <div className="truncate text-[14px] text-white">{a.members.full_name}</div>
-                          <div className="num truncate font-mono text-[11.5px] text-mute">
-                            {fmtTime(a.check_in)} · <span className="text-lime">{elapsed(a.check_in, now)}</span>
-                          </div>
-                        </div>
-                      </Link>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        loading={checkOut.isPending && checkOut.variables === a.id}
-                        onClick={() =>
-                          checkOut.mutateAsync(a.id).then(() => toast.success(`${a.members.full_name.split(' ')[0]} checked out`))
-                        }
+                  {floor.map((a) => {
+                    const selected = activeSelectedOutSet.has(a.id)
+                    const shiftInfo = getSessionShiftInfo(a.check_in, shiftPolicy)
+                    return (
+                      <motion.div
+                        key={a.id}
+                        layout
+                        initial={{ opacity: 0, x: -8 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 8 }}
+                        className={cn(
+                          'flex min-h-14 min-w-0 items-center gap-2.5 rounded-xl px-1.5 py-2 transition-colors',
+                          selected && 'bg-primary/[0.08] ring-1 ring-primary/40',
+                        )}
                       >
-                        <LogOut className="size-3.5" />
-                        Out
-                      </Button>
-                    </motion.div>
-                  ))}
+                        <button
+                          type="button"
+                          role="checkbox"
+                          aria-checked={selected}
+                          aria-label={`Select ${a.members.full_name} for bulk check-out`}
+                          onClick={() => toggleSelectOut(a.id)}
+                          className={cn(
+                            'grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg border transition-colors',
+                            selected
+                              ? 'border-primary bg-primary text-white'
+                              : 'border-line bg-ink/70 text-transparent hover:border-primary/60',
+                          )}
+                        >
+                          <Check className="size-4" />
+                        </button>
+                        <Link to={`/admin/members/${a.members.id}`} className="flex min-w-0 flex-1 items-center gap-2.5">
+                          <PlateAvatar name={a.members.full_name} gender={a.members.gender} size={38} />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[14px] text-white">{a.members.full_name}</div>
+                            <div className="num flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-[11px] text-mute">
+                              <span>
+                                {fmtTime(a.check_in)} · <span className="text-lime">{elapsed(a.check_in, now)}</span>
+                              </span>
+                              <span
+                                className={cn(
+                                  'rounded px-1.5 py-0.5 text-[10px]',
+                                  shiftInfo.shift === 'morning'
+                                    ? 'bg-amber/10 text-amber'
+                                    : 'bg-white/[0.05] text-silver',
+                                )}
+                              >
+                                {shiftInfo.label} · Auto {shiftInfo.autoCheckoutLabel}
+                              </span>
+                            </div>
+                          </div>
+                        </Link>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0"
+                          loading={checkOut.isPending && checkOut.variables === a.id}
+                          onClick={() =>
+                            checkOut
+                              .mutateAsync(a.id)
+                              .then(() => {
+                                setSelectedOut((prev) => {
+                                  if (!prev.has(a.id)) return prev
+                                  const next = new Set(prev)
+                                  next.delete(a.id)
+                                  return next
+                                })
+                                toast.success(`${a.members.full_name.split(' ')[0]} checked out`)
+                              })
+                              .catch((e) => toast.error((e as Error).message))
+                          }
+                        >
+                          <LogOut className="size-3.5" />
+                          Out
+                        </Button>
+                      </motion.div>
+                    )
+                  })}
                 </AnimatePresence>
               )}
             </div>
@@ -489,9 +991,16 @@ export default function CheckIn() {
                     <Link
                       key={a.id}
                       to={`/admin/members/${a.members.id}`}
-                      className={cn('flex min-h-10 min-w-0 items-center justify-between gap-3 rounded-lg px-2 text-[13px] hover:bg-white/[0.03]')}
+                      className="flex min-h-10 min-w-0 items-center justify-between gap-2 rounded-lg px-2 text-[13px] hover:bg-white/[0.03]"
                     >
-                      <span className="truncate text-silver">{a.members.full_name}</span>
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-silver">{a.members.full_name}</span>
+                        {a.auto_checked_out && (
+                          <span className="shrink-0 rounded border border-amber/35 bg-amber/10 px-1.5 py-0.5 font-mono text-[10px] tracking-wider text-amber uppercase">
+                            Auto
+                          </span>
+                        )}
+                      </span>
                       <span className="num shrink-0 font-mono text-[11.5px] text-dim">
                         {fmtTime(a.check_in)} – {fmtTime(a.check_out)}
                       </span>
@@ -502,6 +1011,7 @@ export default function CheckIn() {
             )}
           </section>
         </div>
+        </>
       )}
     </>
   )

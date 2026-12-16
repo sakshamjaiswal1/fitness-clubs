@@ -207,9 +207,9 @@ assert.equal(exp.amount, 15000)
 assert.equal((await query('select * from gym.monthly_expenses')).length, 1)
 const [tr] = await query("insert into gym.trainers(full_name,specialty) values('Coach Vikram','Strength') returning *")
 assert.equal(tr.full_name, 'Coach Vikram')
-await login(1) // AF staff cannot read owner expenses
+await login(1) // AF staff cannot read owner expenses, sees AF's seeded Wayu + Coach Vikram
 assert.equal((await query('select * from gym.expenses')).length, 0)
-assert.equal((await query('select * from gym.trainers')).length, 1)
+assert.equal((await query('select * from gym.trainers')).length, 2)
 
 // 6. Membership Freeze atomic RPC + cross-org denial
 const [frozen] = await query('select gym.freeze_membership($1, 10, $2) res', [first.result.membershipId, 'Out of town'])
@@ -221,16 +221,169 @@ await login(2) // Tejaswini owner cannot see AF metrics, programs, expenses, tra
 assert.equal((await query('select * from gym.member_metrics')).length, 0)
 assert.equal((await query('select * from gym.member_programs')).length, 0)
 assert.equal((await query('select * from gym.expenses')).length, 0)
-assert.equal((await query('select * from gym.trainers')).length, 0)
+const tfTrainers = await query('select full_name from gym.trainers')
+assert.deepEqual(tfTrainers.map((t) => t.full_name), ['Wayu'])
 assert.equal((await query('select * from gym.membership_freezes')).length, 0)
 await assert.rejects(db.query('select gym.freeze_membership($1, 5, $2)', [first.result.membershipId, 'Cross org']))
 
 // Verify peak-hours attendance view works and stays org-scoped
 assert((await query('select * from gym.hourly_attendance')).length >= 1)
 
+// --- Shift Auto Check-Out & Bulk Attendance Isolation Tests ---
+// Clear initial open attendance rows via superuser so shift tests start deterministic
+await exec('reset role')
+await query('delete from gym.attendance')
+
+// Create an extra branch in All Fitness that staff (users[1]) is NOT assigned to
+const [afBranch2] = await query("insert into gym.branches(organization_id,name) values($1,'East Annex') returning id", [clubs[0].id])
+const [afMember2] = await query(
+  "insert into gym.members(organization_id,branch_id,full_name,phone) values($1,$2,'Morning Regular','9000000002') returning *",
+  [clubs[0].id, clubs[0].branch],
+)
+const [afBranch2Member] = await query(
+  "insert into gym.members(organization_id,branch_id,full_name,phone) values($1,$2,'Annex Only','9000000003') returning *",
+  [clubs[0].id, afBranch2.id],
+)
+
+// 1. Shift-based auto check-out timestamps (< 11:00 IST -> 12:00 IST; 11:00+ IST -> 22:30 IST)
+const [morningVisit] = await query(
+  "insert into gym.attendance(organization_id,branch_id,member_id,check_in) values($1,$2,$3,'2026-12-10 08:30:00+05:30') returning id",
+  [clubs[0].id, clubs[0].branch, members[0].id],
+)
+const [eveningVisit] = await query(
+  "insert into gym.attendance(organization_id,branch_id,member_id,check_in) values($1,$2,$3,'2026-12-10 11:00:00+05:30') returning id",
+  [clubs[0].id, clubs[0].branch, afMember2.id],
+)
+assert.equal((await query("select club_private.auto_checkout_all('2026-12-10 11:59:00+05:30') n"))[0].n, 0)
+assert.equal((await query("select club_private.auto_checkout_all('2026-12-10 12:00:00+05:30') n"))[0].n, 1)
+const [closedMorning] = await query(
+  "select check_out = '2026-12-10 12:00:00+05:30'::timestamptz as exact, auto_checked_out from gym.attendance where id=$1",
+  [morningVisit.id],
+)
+assert.equal(closedMorning.exact, true)
+assert.equal(closedMorning.auto_checked_out, true)
+assert.equal((await query('select check_out from gym.attendance where id=$1', [eveningVisit.id]))[0].check_out, null)
+
+assert.equal((await query("select club_private.auto_checkout_all('2026-12-10 22:29:00+05:30') n"))[0].n, 0)
+assert.equal((await query("select club_private.auto_checkout_all('2026-12-10 22:30:00+05:30') n"))[0].n, 1)
+const [closedEvening] = await query(
+  "select check_out = '2026-12-10 22:30:00+05:30'::timestamptz as exact, auto_checked_out from gym.attendance where id=$1",
+  [eveningVisit.id],
+)
+assert.equal(closedEvening.exact, true)
+assert.equal(closedEvening.auto_checked_out, true)
+
+// 2. BEFORE INSERT trigger closes an expired morning shift automatically when member returns in evening
+const [forgottenMorning] = await query(
+  "insert into gym.attendance(organization_id,branch_id,member_id,check_in) values($1,$2,$3,'2026-12-11 08:15:00+05:30') returning id",
+  [clubs[0].id, clubs[0].branch, members[0].id],
+)
+const [returnEvening] = await query(
+  "insert into gym.attendance(organization_id,branch_id,member_id,check_in) values($1,$2,$3,'2026-12-11 18:00:00+05:30') returning id",
+  [clubs[0].id, clubs[0].branch, members[0].id],
+)
+const [autoClosedPrior] = await query(
+  "select check_out = '2026-12-11 12:00:00+05:30'::timestamptz as exact, auto_checked_out from gym.attendance where id=$1",
+  [forgottenMorning.id],
+)
+assert.equal(autoClosedPrior.exact, true)
+assert.equal(autoClosedPrior.auto_checked_out, true)
+assert.equal((await query('select check_out from gym.attendance where id=$1', [returnEvening.id]))[0].check_out, null)
+
+// Put an expired visit in Tejaswini too so we verify org-scoped gym.auto_checkout() only sweeps caller's org
+const [tfExpired] = await query(
+  "insert into gym.attendance(organization_id,branch_id,member_id,check_in) values($1,$2,$3,'2026-12-11 09:00:00+05:30') returning id",
+  [clubs[1].id, clubs[1].branch, members[1].id],
+)
+
+// 3. Authenticated staff cannot call server-wide auto_checkout_all, and gym.auto_checkout() only sweeps AF
+await login(1)
+await assert.rejects(db.query('select club_private.auto_checkout_all()'))
+assert.equal((await query('select gym.auto_checkout() n'))[0].n, 1)
+await exec('reset role')
+assert.equal((await query('select check_out from gym.attendance where id=$1', [tfExpired.id]))[0].check_out, null)
+await query('delete from gym.attendance')
+
+// 4. Bulk check-in & bulk check-out enforce org + branch isolation cleanly
+await login(1) // AF staff (Branch 1 only)
+const [bulkIn] = await query('select gym.bulk_check_in($1::uuid[]) res', [
+  [members[0].id, afMember2.id, afBranch2Member.id, members[1].id],
+])
+assert.equal(bulkIn.res.checked_in, 2)
+assert.equal(bulkIn.res.already_in, 0)
+assert.equal(bulkIn.res.skipped, 2)
+assert.equal(bulkIn.res.ids.length, 2)
+
+// Re-running bulk_check_in reports already_in without failing
+const [bulkInDup] = await query('select gym.bulk_check_in($1::uuid[]) res', [[members[0].id, afMember2.id]])
+assert.equal(bulkInDup.res.checked_in, 0)
+assert.equal(bulkInDup.res.already_in, 2)
+
+// Cross-org Tejaswini owner cannot bulk check-out All Fitness open visits
+await login(2)
+const [crossBulkOut] = await query('select gym.bulk_check_out($1::uuid[]) res', [bulkIn.res.ids])
+assert.equal(crossBulkOut.res.checked_out, 0)
+assert.equal(crossBulkOut.res.skipped, 2)
+
+// AF staff can bulk check-out their branch's open visits
+await login(1)
+const [bulkOut] = await query('select gym.bulk_check_out($1::uuid[]) res', [bulkIn.res.ids])
+assert.equal(bulkOut.res.checked_out, 2)
+assert.equal(bulkOut.res.skipped, 0)
+
+// 5. Shift settings constraint & owner-only write enforcement
+assert.equal((await query("update gym.settings set morning_cutoff='10:30' returning *")).length, 0)
+await login(0)
+await assert.rejects(db.query("update gym.settings set morning_cutoff='13:00', morning_checkout='12:00'"))
+assert.equal(
+  (await query("update gym.settings set morning_cutoff='10:30', morning_checkout='11:45', close_time='22:30', upi_id='af.club@upi' returning *")).length,
+  1,
+)
+
+// 6. Public gym.catalog exposes each club's official upi_id without cross-tenant leakage
+await exec('set role anon')
+assert.equal((await query("select gym.catalog('all-fitness')->>'upi_id' u"))[0].u, 'af.club@upi')
+assert.equal((await query("select gym.catalog('tejaswini')->>'upi_id' u"))[0].u, '')
+
+// 7. Structured Indian Diet & Workout Templates + Seeded Head Trainer Wayu + Daily Calorie Log Isolation
+await login(1) // AF staff (Branch 1 only)
+const seededTrainers = await query('select full_name, specialty from gym.trainers')
+assert(seededTrainers.some((t) => t.full_name === 'Wayu' && t.specialty.includes('Indian Nutrition')), 'Head trainer Wayu seeded with all specialties')
+const seededTemplates = await query('select kind, level, meta from gym.program_templates')
+assert(seededTemplates.length >= 14, 'All 10 Indian diet & basic-to-advanced workout templates seeded alongside starters')
+assert(seededTemplates.some((t) => t.kind === 'diet' && t.meta?.diet_type === 'budget_desi'))
+assert(seededTemplates.some((t) => t.kind === 'workout' && t.level === 'advanced'))
+
+const [nlog] = await query(
+  "insert into gym.member_nutrition_logs(member_id,logged_on,target_kcal,target_protein_g,water_l,target_steps,steps,walking_mins,meals,total_kcal,total_protein_g) values($1,'2026-12-16',1655,105,3.5,10000,7500,55,$2::jsonb,480,29) returning *",
+  [members[0].id, JSON.stringify([{ id: 'm1', slot: 'Lunch', name: 'Paneer Bhurji + 2 Roti', kcal: 480, protein_g: 29, carbs_g: 58, fat_g: 13 }])],
+)
+assert.equal(nlog.total_kcal, 480)
+assert.equal(nlog.target_steps, 10000)
+assert.equal(nlog.steps, 7500)
+assert.equal(nlog.walking_mins, 55)
+const [updatedLog] = await query(
+  'update gym.member_nutrition_logs set steps=9200, walking_mins=70 where id=$1 returning steps, walking_mins',
+  [nlog.id],
+)
+assert.equal(updatedLog.steps, 9200)
+assert.equal(updatedLog.walking_mins, 70)
+// Staff cannot log nutrition for another branch or another org
+await assert.rejects(
+  db.query("insert into gym.member_nutrition_logs(member_id,logged_on,total_kcal) values($1,'2026-12-16',500)", [afBranch2Member.id]),
+)
+await assert.rejects(
+  db.query("insert into gym.member_nutrition_logs(member_id,logged_on,total_kcal) values($1,'2026-12-16',500)", [members[1].id]),
+)
+// Staff cannot delete nutrition logs (owner-only delete)
+assert.equal((await query('delete from gym.member_nutrition_logs returning id')).length, 0)
+// Tejaswini owner cannot see All Fitness nutrition logs
+await login(2)
+assert.equal((await query('select * from gym.member_nutrition_logs')).length, 0)
+
 await login(0)
 await query('select gym.set_staff_active($1,false)', [users[1].id])
 await login(1)
 assert.equal((await query('select * from gym.members')).length, 0)
-console.log('Tenant, permissions, activation, pricing, receipt, leads, metrics, programs, expenses, freeze and rollback checks passed')
+console.log('Tenant, permissions, activation, pricing, receipt, leads, metrics, programs, expenses, freeze, shift auto-checkout and bulk attendance checks passed')
 await db.close()

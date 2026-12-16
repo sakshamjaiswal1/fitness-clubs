@@ -10,7 +10,8 @@ export default function Admin() {
       </AuthProvider>
       <Toaster
         theme="dark"
-        position="top-right"
+        position="top-center"
+        offset={14}
         toastOptions={{
           style: {
             background: 'var(--color-steel)',

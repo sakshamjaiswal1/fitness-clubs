@@ -1,9 +1,10 @@
 import { useDeferredValue, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ChevronRight, Download, Search, UserPlus, Users } from 'lucide-react'
+import { ChevronRight, Download, UserPlus, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/AppShell'
-import { Button, Empty, Input, PlateAvatar, Skeleton, Stamp } from '@/components/ui'
+import { Button, Empty, PlateAvatar, Skeleton, Stamp } from '@/components/ui'
+import { ExpandableSearch, MagneticButton, SkeletonHandoff } from '@/components/interactions'
 import { MemberDialog } from '@/components/dialogs'
 import { downloadCsv } from '@/lib/export'
 import { useDirectory } from '@/lib/queries'
@@ -54,10 +55,11 @@ export default function Members() {
         kicker={`${counts.all ?? 0} members`}
         title="Members"
         actions={
-          <>
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
             <Button
               variant="outline"
               disabled={rows.length === 0}
+              className="w-full sm:w-auto"
               onClick={() => {
                 downloadCsv(
                   `members-${filter}-${todayISO()}.csv`,
@@ -80,28 +82,25 @@ export default function Members() {
               <Download className="size-4" />
               Export CSV
             </Button>
-            <Button onClick={() => setNewOpen(true)}>
+            <MagneticButton className="w-full sm:w-auto" onClick={() => setNewOpen(true)}>
               <UserPlus className="size-4" />
               New member
-            </Button>
-          </>
+            </MagneticButton>
+          </div>
         }
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <div className="relative min-w-0 lg:w-80">
-          <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-dim" />
-          <Input
-            value={q}
-            onChange={(e) => {
-              setPage(0)
-              setQ(e.target.value)
-            }}
-            placeholder="Name, phone or member code"
-            className="pl-10"
-          />
-        </div>
-        <div className="-mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
+        <ExpandableSearch
+          value={q}
+          onChange={(next) => {
+            setPage(0)
+            setQ(next)
+          }}
+          placeholder="Name, phone or member code"
+          className="lg:shrink-0"
+        />
+        <div className="no-scrollbar -mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
           {filters.map((f) => {
             const on = f.id === filter
             return (
@@ -141,16 +140,21 @@ export default function Members() {
           <p role="alert" className="p-4">
             Member list unavailable.
           </p>
-        ) : isLoading ? (
-          <div className="flex flex-col gap-2 p-4">
-            {Array.from({ length: 8 }, (_, i) => (
-              <Skeleton key={i} className="h-14" />
-            ))}
-          </div>
-        ) : rows.length === 0 ? (
-          <Empty icon={<Users className="size-5" />} label="No members" className="py-16" />
         ) : (
-          <ul className="divide-y divide-line-soft">
+          <SkeletonHandoff
+            loading={isLoading}
+            skeleton={
+              <div className="flex flex-col gap-2 p-4">
+                {Array.from({ length: 8 }, (_, i) => (
+                  <Skeleton key={i} className="h-14" />
+                ))}
+              </div>
+            }
+          >
+            {rows.length === 0 ? (
+              <Empty icon={<Users className="size-5" />} label="No members" className="py-16" />
+            ) : (
+              <ul className="divide-y divide-line-soft">
             {rows.map((m) => (
               <li key={m.id}>
                 <Link
@@ -236,6 +240,8 @@ export default function Members() {
               </li>
             ))}
           </ul>
+            )}
+          </SkeletonHandoff>
         )}
       </div>
 

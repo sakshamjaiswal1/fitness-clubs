@@ -7,8 +7,7 @@ export function downloadCsv(filename: string, headers: string[], rows: unknown[]
   const a = document.createElement('a')
   a.href = url
   a.download = filename.endsWith('.csv') ? filename : `${filename}.csv`
-  document.body.appendChild(a)
+  a.rel = 'noopener'
   a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

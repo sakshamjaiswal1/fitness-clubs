@@ -1,4 +1,12 @@
 import client from '#client'
+import { buildPublicUpiPayUrl, isValidUpiId } from '@config/upi'
+import { DIET_TYPE_LABELS, sumScheduleMacros, type ProgramMeta } from '@config/nutritionEngine'
+import {
+  estimateWalkingBurnKcal,
+  stepsToKm,
+  type IndianRecipe,
+  type WalkingPlan,
+} from '@config/exerciseAndRecipeLibrary'
 import { durationLabel, fmtDate, inr } from './format'
 import type { FeeStatus, MessageLang, ProgramBlock } from './types'
 
@@ -34,6 +42,10 @@ export function whatsappHref(phone: string | null | undefined, text: string): st
   return `https://api.whatsapp.com/send?phone=${digits}&text=${encodeURIComponent(text)}`
 }
 
+export function whatsappShareHref(text: string): string {
+  return `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`
+}
+
 export function smsHref(phone: string | null | undefined, text: string): string | null {
   const digits = normalizePhone(phone)
   if (!digits) return null
@@ -50,6 +62,8 @@ function bilingual(lang: MessageLang, en: string, hi: string): string {
 
 export function feeReminderText({
   memberName,
+  memberCode,
+  refCode,
   planName,
   months,
   balance,
@@ -57,58 +71,171 @@ export function feeReminderText({
   feeStatus,
   gymName,
   upiId,
+  baseOrigin,
   lang = 'en',
 }: {
   memberName: string
+  memberCode?: string
+  refCode?: string
   planName: string
-  months: number
+  months?: number
   balance: number
-  dueDate: string
+  dueDate?: string
   feeStatus?: FeeStatus
   gymName?: string
   upiId?: string
+  baseOrigin?: string
   lang?: MessageLang
 }) {
   const first = firstName(memberName)
   const gym = gymName?.trim() || DEFAULT_GYM
-  const upi = upiId?.trim()
-  const due = fmtDate(dueDate, 'd MMM yyyy')
+  const upi = upiId?.trim() ?? ''
+  const hasUpi = isValidUpiId(upi)
+  const due = dueDate ? fmtDate(dueDate, 'd MMM yyyy') : ''
+  const planLine = months ? `${planName} (${durationLabel(months)})` : planName
+  const payUrl = hasUpi
+    ? buildPublicUpiPayUrl({
+        upiId: upi,
+        payeeName: gym,
+        amount: balance,
+        refCode,
+        memberName,
+        memberCode,
+        planName,
+        dueDate,
+        baseOrigin,
+      })
+    : ''
 
-  const enDue = feeStatus === 'overdue' ? `📅 Due date: ${due} (⚠️ Overdue)` : `📅 Due date: ${due}`
-  const enPay = upi
-    ? `📲 Pay easily via UPI: *${upi}*\n✅ Reply with a screenshot once paid, or clear it at the desk on your next visit.`
+  const enDue = due ? (feeStatus === 'overdue' ? `📅 Due date: ${due} (⚠️ Overdue)` : `📅 Due date: ${due}`) : ''
+  const enPay = hasUpi
+    ? [
+        `📲 Pay instantly via UPI (GPay / PhonePe / Paytm):`,
+        `• *UPI ID:* ${upi}`,
+        `• *Tap to Pay Now:*`,
+        payUrl,
+        `✅ Reply with a screenshot/UTR once paid, or clear it at the desk on your next visit.`,
+      ].join('\n')
     : `✅ You can clear it at the desk on your next visit — or reply here if you need our UPI details!`
 
   const en = [
     `👋 Hi *${first}*!`,
     '',
     `🏋️ Friendly fee reminder from *${gym}*:`,
-    `📋 Plan: ${planName} (${durationLabel(months)})`,
+    `📋 Plan: ${planLine}`,
+    memberCode ? `🪪 Member ID: ${memberCode}` : '',
     `💰 Balance due: *${inr(balance)}*`,
     enDue,
     '',
     enPay,
     '',
     `Let's keep the gains going! 💪🔥`,
-  ].join('\n')
+  ]
+    .filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''))
+    .join('\n')
 
-  const hiDue = feeStatus === 'overdue' ? `📅 अंतिम तिथि: ${due} (⚠️ बकाया)` : `📅 देय तिथि: ${due}`
-  const hiPay = upi
-    ? `📲 UPI से भुगतान करें: *${upi}*\n✅ भुगतान के बाद स्क्रीनशॉट भेजें, या अगली बार जिम डेस्क पर जमा कर दें।`
+  const hiDue = due ? (feeStatus === 'overdue' ? `📅 अंतिम तिथि: ${due} (⚠️ बकाया)` : `📅 देय तिथि: ${due}`) : ''
+  const hiPay = hasUpi
+    ? [
+        `📲 तुरंत UPI से भुगतान करें (GPay / PhonePe / Paytm):`,
+        `• *UPI ID:* ${upi}`,
+        `• *Pay Now लिंक:*`,
+        payUrl,
+        `✅ भुगतान के बाद स्क्रीनशॉट/UTR भेजें, या अगली बार जिम डेस्क पर जमा कर दें।`,
+      ].join('\n')
     : `✅ कृपया अगली बार जिम डेस्क पर शुल्क जमा कर दें या UPI विवरण के लिए उत्तर दें।`
 
   const hi = [
     `🙏 नमस्ते *${first}* जी!`,
     '',
     `🏋️ *${gym}* की ओर से फीस रिमाइंडर:`,
-    `📋 प्लान: ${planName} (${durationLabel(months)})`,
+    `📋 प्लान: ${planLine}`,
+    memberCode ? `🪪 मेंबर आईडी: ${memberCode}` : '',
     `💰 बकाया राशि: *${inr(balance)}*`,
     hiDue,
     '',
     hiPay,
     '',
     `धन्यवाद, टीम *${gym}* 💪`,
-  ].join('\n')
+  ]
+    .filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''))
+    .join('\n')
+
+  return bilingual(lang, en, hi)
+}
+
+export function paymentConfirmationText({
+  memberName,
+  receiptCode,
+  planName,
+  amountPaid,
+  balanceAfter,
+  method,
+  paidOn,
+  gymName,
+  upiId,
+  baseOrigin,
+  lang = 'en',
+}: {
+  memberName: string
+  receiptCode: string
+  planName?: string
+  amountPaid: number
+  balanceAfter: number
+  method: string
+  paidOn: string
+  gymName?: string
+  upiId?: string
+  baseOrigin?: string
+  lang?: MessageLang
+}) {
+  const first = firstName(memberName)
+  const gym = gymName?.trim() || DEFAULT_GYM
+  const upi = upiId?.trim() ?? ''
+  const payUrl =
+    balanceAfter > 0 && isValidUpiId(upi)
+      ? buildPublicUpiPayUrl({
+          upiId: upi,
+          payeeName: gym,
+          amount: balanceAfter,
+          refCode: receiptCode,
+          memberName,
+          planName,
+          baseOrigin,
+        })
+      : ''
+
+  const en = [
+    `✅ Payment received — thank you, *${first}*!`,
+    '',
+    `🏋️ *${gym}* Official Receipt`,
+    `🧾 Receipt #: *${receiptCode}*`,
+    planName ? `📋 Plan: ${planName}` : '',
+    `💰 Amount received: *${inr(amountPaid)}* (${method.toUpperCase()})`,
+    `📅 Date: ${fmtDate(paidOn, 'd MMM yyyy')}`,
+    `📌 Balance remaining: *${balanceAfter > 0 ? inr(balanceAfter) : '₹0 (Paid in full)'}*`,
+    payUrl ? `\n📲 Pay remaining balance via UPI:\n${payUrl}` : '',
+    '',
+    `See you on the floor! 💪🔥`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+
+  const hi = [
+    `✅ भुगतान प्राप्त हुआ — धन्यवाद *${first}* जी!`,
+    '',
+    `🏋️ *${gym}* आधिकारिक रसीद`,
+    `🧾 रसीद संख्या: *${receiptCode}*`,
+    planName ? `📋 प्लान: ${planName}` : '',
+    `💰 प्राप्त राशि: *${inr(amountPaid)}* (${method.toUpperCase()})`,
+    `📅 तिथि: ${fmtDate(paidOn, 'd MMM yyyy')}`,
+    `📌 शेष बकाया: *${balanceAfter > 0 ? inr(balanceAfter) : '₹0 (पूर्ण भुगतान)'}*`,
+    payUrl ? `\n📲 शेष राशि UPI से भुगतान करें:\n${payUrl}` : '',
+    '',
+    `धन्यवाद, टीम *${gym}* 💪🔥`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   return bilingual(lang, en, hi)
 }
@@ -286,6 +413,7 @@ export function programShareText({
   title,
   trainerName,
   schedule,
+  meta,
   gymName,
   lang = 'en',
 }: {
@@ -294,31 +422,263 @@ export function programShareText({
   title: string
   trainerName?: string | null
   schedule: ProgramBlock[]
+  meta?: ProgramMeta | null
   gymName?: string
   lang?: MessageLang
 }) {
   const first = firstName(memberName)
   const gym = gymName?.trim() || DEFAULT_GYM
+  const schedTotals = sumScheduleMacros(schedule)
+  const kcal = meta?.target_kcal || schedTotals.kcal || 0
+  const prot = meta?.protein_g || schedTotals.protein_g || 0
+  const carbs = meta?.carbs_g || schedTotals.carbs_g || 0
+  const fat = meta?.fat_g || schedTotals.fat_g || 0
+
+  const summaryEn =
+    kind === 'diet' && kcal > 0
+      ? `🔥 Target: *${kcal} kcal* · Protein *${prot}g* · Carbs ${carbs}g · Fats ${fat}g${meta?.water_l ? ` · Water ${meta.water_l}L` : ''}${meta?.daily_steps_target ? ` · 🚶 ${meta.daily_steps_target.toLocaleString('en-IN')} steps/day` : ''}${meta?.diet_type ? ` (${DIET_TYPE_LABELS[meta.diet_type]})` : ''}`
+      : kind === 'workout' && (meta?.split || meta?.days_per_week)
+        ? `🏋️ Split: *${meta.split ?? 'Structured'}*${meta.days_per_week ? ` · ${meta.days_per_week} days/wk` : ''}${meta.session_mins ? ` · ${meta.session_mins} min/session` : ''}${meta.daily_steps_target ? ` · 🚶 ${meta.daily_steps_target.toLocaleString('en-IN')} steps/day` : ''}`
+        : ''
+
+  const summaryHi =
+    kind === 'diet' && kcal > 0
+      ? `🔥 दैनिक लक्ष्य: *${kcal} kcal* · प्रोटीन *${prot}g* · कार्ब्स ${carbs}g · फैट ${fat}g${meta?.water_l ? ` · पानी ${meta.water_l}L` : ''}${meta?.daily_steps_target ? ` · 🚶 ${meta.daily_steps_target.toLocaleString('en-IN')} कदम/दिन` : ''}`
+      : kind === 'workout' && (meta?.split || meta?.days_per_week)
+        ? `🏋️ स्प्लिट: *${meta.split ?? 'स्ट्रक्चर्ड'}*${meta.days_per_week ? ` · ${meta.days_per_week} दिन/सप्ताह` : ''}${meta.session_mins ? ` · ${meta.session_mins} मिनट` : ''}${meta.daily_steps_target ? ` · 🚶 ${meta.daily_steps_target.toLocaleString('en-IN')} कदम/दिन` : ''}`
+        : ''
+
   const blocks = schedule
-    .map((b) => `*${b.label}*\n${b.items.map((item) => `• ${item}`).join('\n')}`)
+    .map((b) => {
+      const sub = b.kcal ? ` (${b.kcal} kcal · ${b.protein_g ?? 0}g P)` : b.focus ? ` — ${b.focus}` : ''
+      return `*${b.label}*${sub}\n${b.items.map((item) => `• ${item}`).join('\n')}`
+    })
     .join('\n\n')
 
+  const swapsText =
+    meta?.swaps && meta.swaps.length > 0
+      ? `\n\n🔄 *Desi Swaps:*\n${meta.swaps.map((s) => `• ${s}`).join('\n')}`
+      : ''
+
   const en = [
-    `💪 Hi *${first}*! Here is your ${kind === 'workout' ? 'Workout Plan' : 'Diet Chart'} from *${gym}*:`,
+    `💪 Hi *${first}*! Here is your ${kind === 'workout' ? 'Workout Plan' : 'Indian Diet Chart'} from *${gym}*:`,
     `📋 *${title}*${trainerName ? ` · Coach: ${trainerName}` : ''}`,
+    summaryEn,
     '',
-    blocks,
+    blocks + swapsText,
     '',
     `Stay consistent & hydrated! 🔥`,
+  ]
+    .filter((l, i, arr) => l !== '' || (i > 0 && arr[i - 1] !== ''))
+    .join('\n')
+
+  const hi = [
+    `🙏 नमस्ते *${first}* जी! *${gym}* से आपका ${kind === 'workout' ? 'वर्कआउट प्लान' : 'इंडियन डाइट चार्ट'}:`,
+    `📋 *${title}*${trainerName ? ` · कोच: ${trainerName}` : ''}`,
+    summaryHi,
+    '',
+    blocks + swapsText,
+    '',
+    `नियमित रहें और खूब पानी पिएँ! टीम *${gym}* 🔥`,
+  ]
+    .filter((l, i, arr) => l !== '' || (i > 0 && arr[i - 1] !== ''))
+    .join('\n')
+
+  return bilingual(lang, en, hi)
+}
+
+export function nutritionLogShareText({
+  memberName,
+  loggedOn,
+  totalKcal,
+  targetKcal,
+  totalProtein,
+  targetProtein,
+  totalCarbs,
+  targetCarbs,
+  totalFat,
+  targetFat,
+  waterL,
+  targetWaterL,
+  steps,
+  targetSteps,
+  walkingMins,
+  gymName,
+  lang = 'en',
+}: {
+  memberName: string
+  loggedOn: string
+  totalKcal: number
+  targetKcal: number
+  totalProtein: number
+  targetProtein: number
+  totalCarbs: number
+  targetCarbs: number
+  totalFat: number
+  targetFat: number
+  waterL: number
+  targetWaterL: number
+  steps?: number
+  targetSteps?: number
+  walkingMins?: number
+  gymName?: string
+  lang?: MessageLang
+}) {
+  const first = firstName(memberName)
+  const gym = gymName?.trim() || DEFAULT_GYM
+  const day = fmtDate(loggedOn, 'd MMM yyyy')
+  const hasSteps = typeof steps === 'number' && typeof targetSteps === 'number' && targetSteps > 0
+  const km = hasSteps ? stepsToKm(steps) : 0
+  const walkBurn = hasSteps ? estimateWalkingBurnKcal(steps) : 0
+
+  const en = [
+    `🥗 *${gym}* Daily Calorie & Activity Scorecard (${day})`,
+    `Member: *${first}*`,
+    `🔥 Calories: *${totalKcal} / ${targetKcal} kcal*`,
+    `💪 Protein: *${totalProtein}g / ${targetProtein}g*`,
+    `🍚 Carbs: ${totalCarbs}g / ${targetCarbs}g · 🥜 Fats: ${totalFat}g / ${targetFat}g`,
+    `💧 Water: ${waterL}L / ${targetWaterL}L`,
+    hasSteps
+      ? `🚶 Steps: *${steps.toLocaleString('en-IN')} / ${targetSteps.toLocaleString('en-IN')}* (${km} km · ~${walkBurn} kcal${walkingMins ? ` · ${walkingMins} min walk` : ''})`
+      : null,
+    '',
+    `Great tracking — consistency wins! 🔥`,
+  ]
+    .filter((x): x is string => x !== null)
+    .join('\n')
+
+  const hi = [
+    `🥗 *${gym}* दैनिक कैलोरी और वॉक रिपोर्ट (${day})`,
+    `सदस्य: *${first}* जी`,
+    `🔥 कैलोरी: *${totalKcal} / ${targetKcal} kcal*`,
+    `💪 प्रोटीन: *${totalProtein}g / ${targetProtein}g*`,
+    `🍚 कार्ब्स: ${totalCarbs}g / ${targetCarbs}g · 🥜 फैट: ${totalFat}g / ${targetFat}g`,
+    `💧 पानी: ${waterL}L / ${targetWaterL}L`,
+    hasSteps
+      ? `🚶 कदम: *${steps.toLocaleString('en-IN')} / ${targetSteps.toLocaleString('en-IN')}* (${km} किमी · ~${walkBurn} kcal${walkingMins ? ` · ${walkingMins} मिनट वॉक` : ''})`
+      : null,
+    '',
+    `बहुत बढ़िया! ऐसे ही नियमित रहें। टीम *${gym}* 💪`,
+  ]
+    .filter((x): x is string => x !== null)
+    .join('\n')
+
+  return bilingual(lang, en, hi)
+}
+
+export function recipeShareText({
+  recipe,
+  memberName,
+  gymName,
+  lang = 'en',
+}: {
+  recipe: IndianRecipe
+  memberName?: string
+  gymName?: string
+  lang?: MessageLang
+}) {
+  const gym = gymName?.trim() || DEFAULT_GYM
+  const greetingEn = memberName ? `Hi *${firstName(memberName)}*! ` : ''
+  const greetingHi = memberName ? `नमस्ते *${firstName(memberName)}* जी! ` : ''
+  const ingredientsEn = recipe.ingredients.map((i) => `• ${i}`).join('\n')
+  const stepsEn = recipe.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')
+  const ingredientsHi = (recipe.hindiIngredients && recipe.hindiIngredients.length > 0 ? recipe.hindiIngredients : recipe.ingredients)
+    .map((i) => `• ${i}`)
+    .join('\n')
+  const stepsHi = (recipe.hindiSteps && recipe.hindiSteps.length > 0 ? recipe.hindiSteps : recipe.steps)
+    .map((s, i) => `${i + 1}. ${s}`)
+    .join('\n')
+  const servingsHi = recipe.hindiServings || recipe.servings
+  const oilHi = recipe.hindiOilLimit || recipe.oilLimit
+  const tipHi = recipe.hindiCoachTip || recipe.coachTip
+
+  const en = [
+    `🍲 ${greetingEn}Healthy Indian Fitness Recipe from *${gym}*:`,
+    `*${recipe.title}* (${DIET_TYPE_LABELS[recipe.dietType]} · ${recipe.prepMins} min)`,
+    `🔥 *${recipe.kcal} kcal* · 💪 *${recipe.protein_g}g Protein* · 🍚 ${recipe.carbs_g}g Carbs · 🥜 ${recipe.fat_g}g Fat · Est. ₹${recipe.approxInr}`,
+    `🫒 Oil/Fat Guide: ${recipe.oilLimit}`,
+    '',
+    `*Ingredients (${recipe.servings}):*`,
+    ingredientsEn,
+    '',
+    `*Cooking Steps:*`,
+    stepsEn,
+    '',
+    `💡 *Coach Tip:* ${recipe.coachTip}`,
   ].join('\n')
 
   const hi = [
-    `🙏 नमस्ते *${first}* जी! *${gym}* से आपका ${kind === 'workout' ? 'वर्कआउट प्लान' : 'डाइट चार्ट'}:`,
-    `📋 *${title}*${trainerName ? ` · कोच: ${trainerName}` : ''}`,
+    `🍲 ${greetingHi}*${gym}* की हेल्दी इंडियन फिटनेस रेसिपी:`,
+    `*${recipe.hindiTitle}* (${recipe.prepMins} मिनट)`,
+    `🔥 *${recipe.kcal} kcal* · 💪 *${recipe.protein_g}g प्रोटीन* · 🍚 ${recipe.carbs_g}g कार्ब्स · 🥜 ${recipe.fat_g}g फैट · लगभग ₹${recipe.approxInr}`,
+    `🫒 तेल/घी: ${oilHi}`,
     '',
-    blocks,
+    `*सामग्री (${servingsHi}):*`,
+    ingredientsHi,
     '',
-    `नियमित रहें और खूब पानी पिएँ! टीम *${gym}* 🔥`,
+    `*बनाने की विधि:*`,
+    stepsHi,
+    '',
+    `💡 *कोच टिप:* ${tipHi}`,
+  ].join('\n')
+
+  return bilingual(lang, en, hi)
+}
+
+export function walkingPlanShareText({
+  plan,
+  weightKg = 70,
+  memberName,
+  gymName,
+  lang = 'en',
+}: {
+  plan: WalkingPlan
+  weightKg?: number
+  memberName?: string
+  gymName?: string
+  lang?: MessageLang
+}) {
+  const gym = gymName?.trim() || DEFAULT_GYM
+  const km = stepsToKm(plan.dailySteps)
+  const burn = estimateWalkingBurnKcal(plan.dailySteps, weightKg, plan.inclinePct)
+  const greetingEn = memberName ? `Hi *${firstName(memberName)}*! ` : ''
+  const greetingHi = memberName ? `नमस्ते *${firstName(memberName)}* जी! ` : ''
+  const schedEn = plan.schedule.map((s) => `• ${s}`).join('\n')
+  const tipsEn = plan.coachTips.map((t) => `✓ ${t}`).join('\n')
+  const schedHi = (plan.hindiSchedule && plan.hindiSchedule.length > 0 ? plan.hindiSchedule : plan.schedule)
+    .map((s) => `• ${s}`)
+    .join('\n')
+  const tipsHi = (plan.hindiCoachTips && plan.hindiCoachTips.length > 0 ? plan.hindiCoachTips : plan.coachTips)
+    .map((t) => `✓ ${t}`)
+    .join('\n')
+  const bestTimeHi = plan.hindiBestTime || plan.bestTime
+
+  const en = [
+    `🚶 ${greetingEn}Daily Walking & Steps Protocol from *${gym}*:`,
+    `*${plan.title}*`,
+    `🎯 Goal: *${plan.dailySteps.toLocaleString('en-IN')} steps/day* (~${km} km · ${plan.durationMins} min · ~${burn} kcal burn)`,
+    `⚡ Pace: ${plan.paceKmh} km/h${plan.inclinePct > 0 ? ` · Incline ${plan.inclinePct}%` : ' · Flat / Park'}`,
+    `⏰ Best Time: ${plan.bestTime}`,
+    '',
+    `*Daily Walking Split:*`,
+    schedEn,
+    '',
+    `*Coach Guidelines:*`,
+    tipsEn,
+  ].join('\n')
+
+  const hi = [
+    `🚶 ${greetingHi}*${gym}* से आपका डेली वॉकिंग और स्टेप्स प्लान:`,
+    `*${plan.hindiTitle}*`,
+    `🎯 लक्ष्य: *${plan.dailySteps.toLocaleString('en-IN')} कदम/दिन* (~${km} किमी · ${plan.durationMins} मिनट · ~${burn} kcal बर्न)`,
+    `⚡ गति: ${plan.paceKmh} km/h${plan.inclinePct > 0 ? ` · इन्क्लाइन ${plan.inclinePct}%` : ' · समतल/पार्क'}`,
+    `⏰ सबसे अच्छा समय: ${bestTimeHi}`,
+    '',
+    `*दैनिक वॉक शेड्यूल:*`,
+    schedHi,
+    '',
+    `*कोच निर्देश:*`,
+    tipsHi,
   ].join('\n')
 
   return bilingual(lang, en, hi)
