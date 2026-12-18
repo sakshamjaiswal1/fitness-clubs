@@ -7,8 +7,13 @@ import {
   type IndianRecipe,
   type WalkingPlan,
 } from '@config/exerciseAndRecipeLibrary'
+import {
+  SUPPLEMENT_TIER_LABELS,
+  type SupplementGuide,
+  type SupplementStack,
+} from '@config/supplementLibrary'
 import { durationLabel, fmtDate, inr } from './format'
-import type { FeeStatus, MessageLang, ProgramBlock } from './types'
+import type { FeeStatus, MessageLang, ProgramBlock, Trainer } from './types'
 
 const DEFAULT_GYM = client.name
 const LANG_STORAGE_KEY = 'club-msg-lang'
@@ -713,6 +718,163 @@ export function freezeNoticeText({
     `❄️ नमस्ते *${first}* जी, *${gym}* में आपकी सदस्यता *${days} दिन* बढ़ा दी गई है${reason ? ` (${reason})` : ''}।`,
     `📅 नई वैधता तिथि: *${until}*`,
     `जल्द ही जिम में मिलते हैं! टीम *${gym}* 💪`,
+  ].join('\n')
+
+  return bilingual(lang, en, hi)
+}
+
+export function trainerCardShareText({
+  trainer,
+  gymName,
+  lang = 'en',
+}: {
+  trainer: Trainer
+  gymName?: string
+  lang?: MessageLang
+}) {
+  const gym = gymName?.trim() || DEFAULT_GYM
+  const shiftEn =
+    trainer.shift === 'morning'
+      ? 'Morning Shift'
+      : trainer.shift === 'evening'
+        ? 'Evening Shift'
+        : 'Full Day (AM + PM)'
+  const shiftHi =
+    trainer.shift === 'morning'
+      ? 'मॉर्निंग शिफ्ट'
+      : trainer.shift === 'evening'
+        ? 'इवनिंग शिफ्ट'
+        : 'सुबह व शाम (फुल डे)'
+  const exp = trainer.experience_years ?? 2
+  const ptFee = trainer.pt_monthly_fee ?? 0
+  const feeLineEn = ptFee > 0 ? `💰 1-on-1 Personal Training: *${inr(ptFee)}/month*` : null
+  const feeLineHi = ptFee > 0 ? `💰 1-ऑन-1 पर्सनल ट्रेनिंग: *${inr(ptFee)}/माह*` : null
+
+  const en = [
+    `🏋️ Meet *${trainer.full_name}* — Certified Coach at *${gym}*`,
+    `⭐ Experience: *${exp}+ years* · 🕒 ${shiftEn}`,
+    trainer.certifications ? `📜 Certifications: ${trainer.certifications}` : null,
+    `🎯 Specialties: ${trainer.specialty}`,
+    feeLineEn,
+    trainer.bio ? `\n💬 ${trainer.bio}` : null,
+    trainer.phone ? `\n📞 Book PT / Consultation: *+91 ${trainer.phone}*` : `\n📍 Book your PT trial at *${gym}* reception!`,
+  ]
+    .filter((l): l is string => Boolean(l))
+    .join('\n')
+
+  const hi = [
+    `🏋️ *${gym}* के सर्टिफाइड कोच *${trainer.full_name}* से मिलें:`,
+    `⭐ अनुभव: *${exp}+ वर्ष* · 🕒 ${shiftHi}`,
+    trainer.certifications ? `📜 सर्टिफिकेशन: ${trainer.certifications}` : null,
+    `🎯 विशेषज्ञता: ${trainer.specialty}`,
+    feeLineHi,
+    trainer.bio ? `\n💬 ${trainer.bio}` : null,
+    trainer.phone ? `\n📞 PT / सलाह के लिए कॉल करें: *+91 ${trainer.phone}*` : `\n📍 *${gym}* रिसेप्शन पर अपना PT ट्रायल बुक करें!`,
+  ]
+    .filter((l): l is string => Boolean(l))
+    .join('\n')
+
+  return bilingual(lang, en, hi)
+}
+
+export function supplementGuideShareText({
+  guide,
+  memberName,
+  gymName,
+  lang = 'en',
+}: {
+  guide: SupplementGuide
+  memberName?: string
+  gymName?: string
+  lang?: MessageLang
+}) {
+  const gym = gymName?.trim() || DEFAULT_GYM
+  const greetingEn = memberName ? `Hi *${firstName(memberName)}*! ` : ''
+  const greetingHi = memberName ? `नमस्ते *${firstName(memberName)}* जी! ` : ''
+  const tier = SUPPLEMENT_TIER_LABELS[guide.tier]
+
+  const en = [
+    `💊 ${greetingEn}Supplement Guide from *${gym}*:`,
+    `*${guide.title}* (${tier.en})`,
+    `📏 Dosage: *${guide.dosage}*`,
+    `⏰ Timing: ${guide.timing}`,
+    `💰 Est. Budget: ${guide.monthlyInr}`,
+    '',
+    guide.summary,
+    '',
+    `*Key Benefits:*`,
+    ...guide.benefits.map((b) => `✓ ${b}`),
+    '',
+    `*Safety & Coach Cautions:*`,
+    ...guide.cautions.map((c) => `⚠️ ${c}`),
+    '',
+    `🍲 *Desi Whole-Food Swap:* ${guide.desiFoodSwap}`,
+    `_Educational guide only — always verify FSSAI batch code & consult your physician for medical conditions._`,
+  ].join('\n')
+
+  const hi = [
+    `💊 ${greetingHi}*${gym}* से सप्लीमेंट गाइड:`,
+    `*${guide.hindiTitle}* (${tier.hi})`,
+    `📏 मात्रा (Dosage): *${guide.hindiDosage}*`,
+    `⏰ कब लें: ${guide.hindiTiming}`,
+    `💰 मासिक खर्च: ${guide.monthlyInr}`,
+    '',
+    guide.hindiSummary,
+    '',
+    `*मुख्य फायदे:*`,
+    ...guide.hindiBenefits.map((b) => `✓ ${b}`),
+    '',
+    `*सावधानियाँ:*`,
+    ...guide.hindiCautions.map((c) => `⚠️ ${c}`),
+    '',
+    `🍲 *देसी भोजन विकल्प:* ${guide.hindiDesiFoodSwap}`,
+    `_नोट: यह सामान्य फिटनेस गाइड है — हमेशा FSSAI बैच कोड जाँचें और मेडिकल स्थिति में डॉक्टर से सलाह लें।_`,
+  ].join('\n')
+
+  return bilingual(lang, en, hi)
+}
+
+export function supplementStackShareText({
+  stack,
+  memberName,
+  gymName,
+  lang = 'en',
+}: {
+  stack: SupplementStack
+  memberName?: string
+  gymName?: string
+  lang?: MessageLang
+}) {
+  const gym = gymName?.trim() || DEFAULT_GYM
+  const greetingEn = memberName ? `Hi *${firstName(memberName)}*! ` : ''
+  const greetingHi = memberName ? `नमस्ते *${firstName(memberName)}* जी! ` : ''
+
+  const en = [
+    `🧬 ${greetingEn}Recommended Supplement Stack from *${gym}*:`,
+    `*${stack.title}* (${stack.goal} · ${stack.monthlyInr})`,
+    `🍽️ Diet Rule: ${stack.dietNote}`,
+    '',
+    `*Daily Stack Schedule:*`,
+    ...stack.items.map((it, idx) => `${idx + 1}. *${it.name}* — ${it.dose} (${it.timing})`),
+    '',
+    `*Coach Guidelines:*`,
+    ...stack.coachTips.map((t) => `✓ ${t}`),
+    '',
+    `_Always prioritize whole Indian food, 3.5L+ water & authentic FSSAI-sealed tubs._`,
+  ].join('\n')
+
+  const hi = [
+    `🧬 ${greetingHi}*${gym}* से आपका सप्लीमेंट स्टैक प्लान:`,
+    `*${stack.hindiTitle}* (${stack.hindiGoal} · ${stack.monthlyInr})`,
+    `🍽️ डाइट नियम: ${stack.hindiDietNote}`,
+    '',
+    `*दैनिक सप्लीमेंट शेड्यूल:*`,
+    ...stack.items.map((it, idx) => `${idx + 1}. *${it.hindiName}* — ${it.dose} (${it.hindiTiming})`),
+    '',
+    `*कोच निर्देश:*`,
+    ...stack.hindiCoachTips.map((t) => `✓ ${t}`),
+    '',
+    `_हमेशा पहले घर का पौष्टिक भोजन, 3.5L+ पानी और असली FSSAI सील प्रोडक्ट चुनें।_`,
   ].join('\n')
 
   return bilingual(lang, en, hi)

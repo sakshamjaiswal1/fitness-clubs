@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react'
-import { ChefHat, Dumbbell, Flame, Plus, Salad, Sparkles } from 'lucide-react'
+import { ChefHat, Dumbbell, Flame, Pill, Plus, Salad, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@clubs/auth/src/access'
+import { DB_LIMITS, getQuotaStatus, memberPlanLimitForKind, templateLimitForKind } from '@config/dbLimits'
 import { DIET_TYPE_LABELS, sumScheduleMacros } from '@config/nutritionEngine'
 import { Button, Dialog, Empty, Field, Input, NativeSelect, SectionTitle, Skeleton } from '@/components/ui'
-import { GlideTabs } from '@/components/interactions'
+import { GlideTabs, SquashToggle } from '@/components/interactions'
 import { MemberCalorieTracker } from '@/components/MemberCalorieTracker'
 import { LangPicker } from '@/components/MessageButtons'
 import { ProgramBuilderDialog, type ProgramBuilderOutput } from '@/components/ProgramBuilderDialog'
 import { ProgramCard } from '@/components/ProgramCard'
 import { RecipesAndWalkingHub } from '@/components/RecipesAndWalkingHub'
+import { SupplementsHub } from '@/components/SupplementsHub'
 import { todayISO } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { getSavedMessageLang, setSavedMessageLang } from '@/lib/messaging'
 import {
   useAssignMemberProgram,
@@ -37,12 +40,13 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
   const saveNutrition = useSaveNutritionLog()
   const remove = useDeleteMemberProgram()
 
-  const [section, setSection] = useState<'plans' | 'calories' | 'recipes_walk'>('plans')
+  const [section, setSection] = useState<'plans' | 'calories' | 'recipes_walk' | 'supplements'>('plans')
   const [lang, setLangState] = useState<MessageLang>(() => getSavedMessageLang())
   const setLang = (next: MessageLang) => {
     setLangState(next)
     setSavedMessageLang(next)
   }
+  const isHi = lang === 'hi'
   const [assignOpen, setAssignOpen] = useState(false)
   const [customOpen, setCustomOpen] = useState(false)
   const [customKind, setCustomKind] = useState<ProgramKind>('workout')
@@ -52,6 +56,7 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
   const [templateId, setTemplateId] = useState('')
   const [trainerId, setTrainerId] = useState('')
   const [notes, setNotes] = useState('')
+  const [replaceOldest, setReplaceOldest] = useState(false)
 
   const activeTemplates = useMemo(
     () =>
@@ -65,13 +70,33 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
   )
   const activeTrainers = useMemo(() => (trainers.data ?? []).filter((t) => t.active), [trainers.data])
   const selectedTemplate = activeTemplates.find((t) => t.id === templateId) ?? activeTemplates[0] ?? null
-  const assignedDiet = (assigned.data ?? []).find((p) => p.kind === 'diet') ?? null
-  const assignedWorkout = (assigned.data ?? []).find((p) => p.kind === 'workout') ?? null
+  const assignedWorkouts = useMemo(
+    () => (assigned.data ?? []).filter((p) => p.kind === 'workout'),
+    [assigned.data],
+  )
+  const assignedDiets = useMemo(
+    () => (assigned.data ?? []).filter((p) => p.kind === 'diet'),
+    [assigned.data],
+  )
+  const workoutQuota = getQuotaStatus(assignedWorkouts.length, DB_LIMITS.memberWorkoutsPerMember)
+  const dietQuota = getQuotaStatus(assignedDiets.length, DB_LIMITS.memberDietsPerMember)
+  const selectedKindPlans = selectedTemplate?.kind === 'diet' ? assignedDiets : assignedWorkouts
+  const selectedKindQuota = selectedTemplate?.kind === 'diet' ? dietQuota : workoutQuota
+  const oldestOfSelectedKind = selectedKindPlans[selectedKindPlans.length - 1] ?? null
+
+  const assignedDiet = assignedDiets[0] ?? null
+  const assignedWorkout = assignedWorkouts[0] ?? null
   const latestWeightKg = metrics.data?.[0]?.weight_kg ?? 70
 
   const handleAssignTemplate = async () => {
     if (!selectedTemplate) {
       toast.error('Create or select a program template first')
+      return
+    }
+    if (selectedKindQuota.atLimit && !replaceOldest) {
+      toast.error(
+        `Member already has ${selectedKindQuota.max}/${selectedKindQuota.max} ${selectedTemplate.kind} plans. Toggle "Replace oldest plan" to swap cleanly.`,
+      )
       return
     }
     try {
@@ -84,19 +109,38 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
         schedule: selectedTemplate.schedule,
         meta: selectedTemplate.meta ?? {},
         notes: notes.trim() || null,
+        replaceId: selectedKindQuota.atLimit && replaceOldest ? oldestOfSelectedKind?.id ?? null : null,
       })
       toast.success(`Assigned "${selectedTemplate.title}" to ${member.full_name}`)
       setAssignOpen(false)
       setNotes('')
+      setReplaceOldest(false)
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
 
   const handleAssignCustom = async (output: ProgramBuilderOutput) => {
+    const existingForKind = output.kind === 'diet' ? assignedDiets : assignedWorkouts
+    const kindLimit = memberPlanLimitForKind(output.kind)
+    const atMemberLimit = existingForKind.length >= kindLimit
+    if (atMemberLimit && !output.replaceOldest) {
+      toast.error(
+        `Member already has ${kindLimit}/${kindLimit} ${output.kind} plans — turn on "Replace oldest plan" in the builder to swap cleanly.`,
+      )
+      return
+    }
     try {
       let createdTemplateId: string | null = null
       if (output.saveAsTemplate) {
+        const clubCount = (templates.data ?? []).filter((t) => t.kind === output.kind).length
+        const clubCap = templateLimitForKind(output.kind)
+        if (clubCount >= clubCap) {
+          toast.error(
+            `Club ${output.kind} template quota (${clubCap}/${clubCap}) is full — uncheck "Save as club template" to assign only to ${member.full_name}.`,
+          )
+          return
+        }
         const tpl = await saveTpl.mutateAsync({
           values: {
             kind: output.kind,
@@ -120,6 +164,7 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
         schedule: output.schedule,
         meta: output.meta,
         notes: output.notes || null,
+        replaceId: atMemberLimit && output.replaceOldest ? existingForKind[existingForKind.length - 1]?.id ?? null : null,
       })
       toast.success(`Custom ${output.kind} plan "${output.title}" assigned to ${member.full_name}!`)
       setCustomOpen(false)
@@ -168,9 +213,10 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
           value={section}
           onChange={setSection}
           items={[
-            { id: 'plans', label: <><Dumbbell className="size-3.5" /><span>Assigned Plans ({assigned.data?.length ?? 0})</span></> },
-            { id: 'calories', label: <><Flame className="size-3.5" /><span>Daily Calorie &amp; Steps</span></> },
-            { id: 'recipes_walk', label: <><ChefHat className="size-3.5" /><span>Recipes &amp; Walking</span></> },
+            { id: 'plans', label: <><Dumbbell className="size-3.5" /><span>{isHi ? `प्लान्स (${assigned.data?.length ?? 0})` : `Plans (${assigned.data?.length ?? 0})`}</span></> },
+            { id: 'calories', label: <><Flame className="size-3.5" /><span>{isHi ? 'कैलोरी व स्टेप्स' : 'Calories & Steps'}</span></> },
+            { id: 'recipes_walk', label: <><ChefHat className="size-3.5" /><span>{isHi ? 'रेसिपी व वॉक' : 'Recipes & Walk'}</span></> },
+            { id: 'supplements', label: <><Pill className="size-3.5" /><span>{isHi ? 'सप्लीमेंट्स' : 'Supplements'}</span></> },
           ]}
         />
 
@@ -185,6 +231,7 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
                 setLevelFilter('all')
                 setTemplateId((templates.data ?? []).find((t) => t.active)?.id ?? '')
                 setTrainerId(activeTrainers[0]?.id ?? '')
+                setReplaceOldest(false)
                 setAssignOpen(true)
               }}
             >
@@ -205,6 +252,34 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
         </div>
       </div>
 
+      {section === 'plans' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-soft bg-coal/75 px-3 py-2 font-mono text-[11px]">
+          <span className="text-mute">{isHi ? 'मेंबर प्लान सीमा (DB बचत):' : 'Saved Plan Quota:'}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                'num rounded-md border px-2 py-0.5 font-semibold',
+                workoutQuota.atLimit
+                  ? 'border-amber/45 bg-amber/15 text-amber'
+                  : 'border-line-soft bg-ink/80 text-silver',
+              )}
+            >
+              Workouts {workoutQuota.used}/{workoutQuota.max}
+            </span>
+            <span
+              className={cn(
+                'num rounded-md border px-2 py-0.5 font-semibold',
+                dietQuota.atLimit
+                  ? 'border-amber/45 bg-amber/15 text-amber'
+                  : 'border-line-soft bg-ink/80 text-silver',
+              )}
+            >
+              Diets {dietQuota.used}/{dietQuota.max}
+            </span>
+          </div>
+        </div>
+      )}
+
       {section === 'calories' ? (
         <MemberCalorieTracker
           member={member}
@@ -219,6 +294,13 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
           lang={lang}
           onLangChange={setLang}
           onApplyStepsGoal={(steps, title) => void handleApplyStepsGoal(steps, title)}
+        />
+      ) : section === 'supplements' ? (
+        <SupplementsHub
+          memberName={member.full_name}
+          memberPhone={member.phone}
+          lang={lang}
+          onLangChange={setLang}
         />
       ) : assigned.isLoading ? (
         <Skeleton className="h-44" />
@@ -267,8 +349,12 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
             <Button variant="ghost" onClick={() => setAssignOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleAssignTemplate} loading={assign.isPending} disabled={!selectedTemplate}>
-              Assign Plan
+            <Button
+              onClick={handleAssignTemplate}
+              loading={assign.isPending}
+              disabled={!selectedTemplate || (selectedKindQuota.atLimit && !replaceOldest)}
+            >
+              {selectedKindQuota.atLimit && replaceOldest ? 'Replace Oldest & Assign' : 'Assign Plan'}
             </Button>
           </>
         }
@@ -276,7 +362,13 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-2.5">
             <Field label="Category">
-              <NativeSelect value={kindFilter} onChange={(e) => setKindFilter(e.target.value as 'all' | ProgramKind)}>
+              <NativeSelect
+                value={kindFilter}
+                onChange={(e) => {
+                  setKindFilter(e.target.value as 'all' | ProgramKind)
+                  setReplaceOldest(false)
+                }}
+              >
                 <option value="all">Workouts &amp; Diets</option>
                 <option value="diet">Indian Diet Charts</option>
                 <option value="workout">Workout Splits</option>
@@ -293,7 +385,13 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
           </div>
 
           <Field label="Program Template">
-            <NativeSelect value={selectedTemplate?.id ?? ''} onChange={(e) => setTemplateId(e.target.value)}>
+            <NativeSelect
+              value={selectedTemplate?.id ?? ''}
+              onChange={(e) => {
+                setTemplateId(e.target.value)
+                setReplaceOldest(false)
+              }}
+            >
               {activeTemplates.map((t) => (
                 <option key={t.id} value={t.id}>
                   [{t.kind === 'diet' ? 'DIET' : 'WORKOUT'} · {t.level.toUpperCase()}] {t.title}
@@ -301,6 +399,24 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
               ))}
             </NativeSelect>
           </Field>
+
+          {selectedTemplate && selectedKindQuota.atLimit && oldestOfSelectedKind && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-amber/45 bg-amber/[0.08] px-3.5 py-2.5 text-xs">
+              <div className="min-w-0">
+                <div className="font-semibold text-white">
+                  {member.full_name} has {selectedKindQuota.used}/{selectedKindQuota.max} {selectedTemplate.kind} plans
+                </div>
+                <div className="truncate text-[11px] text-silver">
+                  Replace oldest (“{oldestOfSelectedKind.title}”) automatically
+                </div>
+              </div>
+              <SquashToggle
+                checked={replaceOldest}
+                onChange={setReplaceOldest}
+                label="Replace oldest assigned plan"
+              />
+            </div>
+          )}
 
           <Field label="Assigned Trainer (optional)">
             <NativeSelect value={trainerId} onChange={(e) => setTrainerId(e.target.value)}>
@@ -350,6 +466,7 @@ export function MemberProgramsTab({ member }: { member: MemberOverview; gymName?
         onOpenChange={setCustomOpen}
         initialKind={customKind}
         memberName={member.full_name}
+        memberPlanCounts={{ workout: assignedWorkouts.length, diet: assignedDiets.length }}
         trainers={activeTrainers}
         saving={assign.isPending || saveTpl.isPending}
         onSubmit={handleAssignCustom}

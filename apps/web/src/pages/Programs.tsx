@@ -5,17 +5,17 @@ import {
   Droplets,
   Dumbbell,
   IndianRupee,
-  Pencil,
+  Pill,
   Plus,
   RotateCcw,
   Salad,
   SlidersHorizontal,
   Sparkles,
-  Trash2,
   Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAuth } from '@clubs/auth/src/access'
+import { DB_LIMITS, getQuotaStatus, templateLimitForKind } from '@config/dbLimits'
 import {
   calculateDailyNutritionTargets,
   DIET_TYPE_LABELS,
@@ -44,46 +44,25 @@ import { Exercise3DViewer } from '@/components/Exercise3DViewer'
 import {
   ExpandableSearch,
   GlideTabs,
-  HoldToConfirmButton,
   MagneticButton,
   SkeletonHandoff,
-  SquashToggle,
 } from '@/components/interactions'
 import { LangPicker } from '@/components/MessageButtons'
 import { ProgramBuilderDialog, type ProgramBuilderOutput } from '@/components/ProgramBuilderDialog'
 import { ProgramCard } from '@/components/ProgramCard'
 import { RecipesAndWalkingHub } from '@/components/RecipesAndWalkingHub'
-import { Button, Dialog, Empty, Field, Input, NativeSelect, SectionTitle, Skeleton, Stamp } from '@/components/ui'
+import { SupplementsHub } from '@/components/SupplementsHub'
+import { TrainersHub } from '@/components/TrainersHub'
+import { Button, Dialog, Empty, Field, Input, NativeSelect, SectionTitle, Skeleton } from '@/components/ui'
 import { getSavedMessageLang, setSavedMessageLang } from '@/lib/messaging'
 import {
   useDeleteProgramTemplate,
-  useDeleteTrainer,
   useProgramTemplates,
   useSaveProgramTemplate,
-  useSaveTrainer,
   useTrainers,
 } from '@/lib/queries'
-import { validatePersonName } from '@/lib/validation'
-import type { MessageLang, ProgramKind, ProgramLevel, ProgramTemplate, Trainer } from '@/lib/types'
+import type { MessageLang, ProgramKind, ProgramLevel, ProgramTemplate } from '@/lib/types'
 import { cn } from '@/lib/utils'
-
-const TRAINER_SPECIALTIES = [
-  'Strength & Conditioning',
-  'Fat Loss & Body Recomposition',
-  'Muscle Gain & Hypertrophy',
-  'Powerlifting & Barbell Form',
-  'Indian Nutrition & Diet Coaching',
-  'Cardio, Walking & Mobility',
-  'Personal Training & Rehab',
-] as const
-
-function parseSpecialties(raw: string): string[] {
-  const sep = /[·|]/.test(raw) ? /[·|]/ : /,/
-  return raw
-    .split(sep)
-    .map((s) => s.trim())
-    .filter(Boolean)
-}
 
 const SHOWCASE_MOVES: {
   id: string
@@ -403,14 +382,13 @@ export default function Programs() {
   const trainers = useTrainers()
   const saveTpl = useSaveProgramTemplate()
   const delTpl = useDeleteProgramTemplate()
-  const saveTrainer = useSaveTrainer()
-  const delTrainer = useDeleteTrainer()
 
-  const [tab, setTab] = useState<'diet' | 'workout' | 'recipes_walk' | 'calculator' | 'trainers'>('workout')
+  const [tab, setTab] = useState<'diet' | 'workout' | 'recipes_walk' | 'supplements' | 'calculator' | 'trainers'>('workout')
   const [levelFilter, setLevelFilter] = useState<'all' | ProgramLevel>('all')
   const [goalFilter, setGoalFilter] = useState<'all' | FitnessGoal>('all')
   const [dietFilter, setDietFilter] = useState<'all' | DietType>('all')
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const [trainerCreateOpen, setTrainerCreateOpen] = useState(false)
   const [lang, setLangState] = useState<MessageLang>(() => getSavedMessageLang())
   const setLang = (next: MessageLang) => {
     setLangState(next)
@@ -437,10 +415,28 @@ export default function Programs() {
   const [editTpl, setEditTpl] = useState<ProgramTemplate | null>(null)
   const [duplicateTpl, setDuplicateTpl] = useState(false)
 
-  // Trainer Dialog state
-  const [trOpen, setTrOpen] = useState(false)
-  const [editTr, setEditTr] = useState<Trainer | null>(null)
-  const [trForm, setTrForm] = useState({ full_name: '', phone: '', specialty: 'Strength & Conditioning', active: true })
+  // Live DB Cost-Guard Quotas per club
+  const workoutCount = useMemo(
+    () => (templates.data ?? []).filter((t) => t.kind === 'workout').length,
+    [templates.data],
+  )
+  const dietCount = useMemo(
+    () => (templates.data ?? []).filter((t) => t.kind === 'diet').length,
+    [templates.data],
+  )
+  const workoutQuota = useMemo(
+    () => getQuotaStatus(workoutCount, DB_LIMITS.workoutTemplatesPerClub),
+    [workoutCount],
+  )
+  const dietQuota = useMemo(
+    () => getQuotaStatus(dietCount, DB_LIMITS.dietTemplatesPerClub),
+    [dietCount],
+  )
+  const trainerQuota = useMemo(
+    () => getQuotaStatus((trainers.data ?? []).length, DB_LIMITS.trainersPerClub),
+    [trainers.data],
+  )
+  const activeTabQuota = tab === 'diet' ? dietQuota : workoutQuota
 
   const filteredTemplates = useMemo(() => {
     if (tab !== 'workout' && tab !== 'diet') return []
@@ -484,6 +480,16 @@ export default function Programs() {
   }, [featuredDiet])
 
   const openNewTemplate = (kind: ProgramKind) => {
+    const q = kind === 'diet' ? dietQuota : workoutQuota
+    if (q.atLimit) {
+      const cap = templateLimitForKind(kind)
+      toast.error(
+        isHi
+          ? `क्लब की अधिकतम ${cap} ${kind === 'diet' ? 'डाइट' : 'वर्कआउट'} सीमा पूरी हो चुकी है — नया बनाने से पहले किसी पुराने प्लान को एडिट या हटाएँ।`
+          : `Club limit reached (${cap}/${cap} ${kind} templates). Edit or delete an existing template to free a slot.`,
+      )
+      return
+    }
     setEditTpl(null)
     setDuplicateTpl(false)
     setBuilderKind(kind)
@@ -491,6 +497,16 @@ export default function Programs() {
   }
 
   const openEditTemplate = (t: ProgramTemplate, duplicate = false) => {
+    if (duplicate) {
+      const q = t.kind === 'diet' ? dietQuota : workoutQuota
+      if (q.atLimit) {
+        const cap = templateLimitForKind(t.kind)
+        toast.error(
+          `Cannot duplicate — club limit of ${cap}/${cap} ${t.kind} templates reached. Delete or edit an existing plan first.`,
+        )
+        return
+      }
+    }
     setEditTpl(t)
     setDuplicateTpl(duplicate)
     setBuilderKind(t.kind)
@@ -519,33 +535,14 @@ export default function Programs() {
     }
   }
 
-  const submitTrainer = async () => {
-    const err = validatePersonName(trForm.full_name)
-    if (err) {
-      toast.error(err)
-      return
-    }
-    try {
-      await saveTrainer.mutateAsync({
-        id: editTr?.id,
-        values: {
-          full_name: trForm.full_name.trim(),
-          phone: trForm.phone.replace(/\D/g, '').slice(-10),
-          specialty: trForm.specialty.trim() || 'Strength & Conditioning',
-          active: trForm.active,
-        },
-      })
-      toast.success(editTr ? 'Trainer updated' : 'Trainer added')
-      setTrOpen(false)
-    } catch (e) {
-      toast.error((e as Error).message)
-    }
-  }
-
   return (
     <>
       <PageHeader
-        kicker={isHi ? 'वीडियो व 3D लैब · इंडियन डाइट · रेसिपी व वॉकिंग' : 'Video & 3D Lab · Indian Diets · Recipes & Walking'}
+        kicker={
+          isHi
+            ? 'वीडियो व 3D लैब · इंडियन डाइट · सप्लीमेंट्स · ट्रेनर्स'
+            : 'Video & 3D Lab · Indian Diets · Supplements · Trainers'
+        }
         title={isHi ? 'प्रोग्राम्स व डाइट' : 'Programs & Diets'}
         actions={
           tab === 'trainers' ? (
@@ -553,9 +550,13 @@ export default function Programs() {
               <MagneticButton
                 className="w-full sm:w-auto"
                 onClick={() => {
-                  setEditTr(null)
-                  setTrForm({ full_name: '', phone: '', specialty: 'Strength & Conditioning', active: true })
-                  setTrOpen(true)
+                  if (trainerQuota.atLimit) {
+                    toast.error(
+                      `Trainer quota reached (${DB_LIMITS.trainersPerClub}/${DB_LIMITS.trainersPerClub}). Edit or remove an inactive coach first.`,
+                    )
+                    return
+                  }
+                  setTrainerCreateOpen(true)
                 }}
               >
                 <Plus className="size-4" />
@@ -586,7 +587,8 @@ export default function Programs() {
             { id: 'workout', label: <><Dumbbell className="size-3.5 shrink-0" /><span>{isHi ? 'वर्कआउट' : 'Workouts'}</span></> },
             { id: 'diet', label: <><Salad className="size-3.5 shrink-0" /><span>{isHi ? 'इंडियन डाइट' : 'Indian Diets'}</span></> },
             { id: 'recipes_walk', label: <><ChefHat className="size-3.5 shrink-0" /><span>{isHi ? 'रेसिपी व वॉक' : 'Recipes & Walking'}</span></> },
-            { id: 'calculator', label: <><Calculator className="size-3.5 shrink-0" /><span>{isHi ? 'कैलोरी लैब' : 'Calorie & Food Lab'}</span></> },
+            { id: 'supplements', label: <><Pill className="size-3.5 shrink-0" /><span>{isHi ? 'सप्लीमेंट्स' : 'Supplements'}</span></> },
+            { id: 'calculator', label: <><Calculator className="size-3.5 shrink-0" /><span>{isHi ? 'कैलोरी लैब' : 'Calorie Lab'}</span></> },
             { id: 'trainers', label: <><Users className="size-3.5 shrink-0" /><span>{isHi ? 'ट्रेनर्स' : 'Trainers'}</span></> },
           ]}
         />
@@ -700,9 +702,23 @@ export default function Programs() {
             )}
           </div>
 
-          <div className="hidden items-center gap-2 sm:flex">
-            <span className="num font-mono text-[11px] text-mute">
-              {filteredTemplates.length} {isHi ? 'प्लान' : filteredTemplates.length === 1 ? 'plan' : 'plans'}
+          <div className="flex items-center justify-between gap-2 sm:justify-end">
+            <span
+              className={cn(
+                'num inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10.5px] font-semibold',
+                activeTabQuota.atLimit
+                  ? 'border-ember/50 bg-ember/15 text-ember'
+                  : activeTabQuota.nearLimit
+                    ? 'border-amber/50 bg-amber/15 text-amber'
+                    : 'border-line-soft bg-ink/80 text-silver',
+              )}
+              title="Saved database plan quota per club (cost guard)"
+            >
+              {activeTabQuota.used} / {activeTabQuota.max}{' '}
+              {tab === 'diet' ? (isHi ? 'डाइट सेव' : 'Saved Diets') : isHi ? 'वर्कआउट सेव' : 'Saved Workouts'}
+            </span>
+            <span className="num hidden font-mono text-[11px] text-mute sm:inline">
+              {filteredTemplates.length} {isHi ? 'दिख रहे' : 'shown'}
             </span>
             {activeFilterCount > 0 && (
               <Button size="sm" variant="ghost" onClick={resetFilters} className="h-8 px-2.5 text-xs">
@@ -719,80 +735,19 @@ export default function Programs() {
         <div className="mt-4">
           <RecipesAndWalkingHub lang={lang} onLangChange={setLang} />
         </div>
+      ) : tab === 'supplements' ? (
+        <div className="mt-4">
+          <SupplementsHub lang={lang} onLangChange={setLang} />
+        </div>
       ) : tab === 'calculator' ? (
         <CalorieFoodExplorer lang={lang} />
       ) : tab === 'trainers' ? (
-        <div className="mt-4 grid grid-cols-1 items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {trainers.isLoading ? (
-            <Skeleton className="h-32" />
-          ) : (trainers.data ?? []).length === 0 ? (
-            <div className="panel md:col-span-2 xl:col-span-3">
-              <Empty icon={<Users className="size-5" />} label="No trainers added yet" />
-            </div>
-          ) : (
-            (trainers.data ?? []).map((t) => {
-              const specs = parseSpecialties(t.specialty)
-              return (
-                <div key={t.id} className="panel flex flex-col justify-between gap-3 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <div className="grid size-11 shrink-0 place-items-center rounded-xl border border-primary/40 bg-primary/15 font-display text-lg font-bold text-ember uppercase">
-                        {t.full_name.trim().slice(0, 1) || 'T'}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-[17px] font-semibold text-white">{t.full_name}</h3>
-                          <Stamp status={t.active ? 'active' : 'archived'}>{t.active ? 'Active' : 'Off'}</Stamp>
-                        </div>
-                        {t.phone ? (
-                          <div className="mt-0.5 font-mono text-xs text-mute">{t.phone}</div>
-                        ) : (
-                          <div className="mt-0.5 text-xs text-dim">Head Club Coach · All Programs</div>
-                        )}
-                      </div>
-                    </div>
-                    {owner && (
-                      <div className="flex shrink-0 gap-1">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Edit trainer"
-                          onClick={() => {
-                            setEditTr(t)
-                            setTrForm({ full_name: t.full_name, phone: t.phone, specialty: t.specialty, active: t.active })
-                            setTrOpen(true)
-                          }}
-                        >
-                          <Pencil className="size-4" />
-                        </Button>
-                        <HoldToConfirmButton
-                          size="icon"
-                          variant="ghost"
-                          aria-label="Hold to delete trainer"
-                          title="Press & hold to remove trainer"
-                          onConfirm={() => delTrainer.mutateAsync(t.id).then(() => toast.success('Trainer removed'))}
-                        >
-                          <Trash2 className="size-4" />
-                        </HoldToConfirmButton>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap gap-1.5 border-t border-line-soft pt-3">
-                    {specs.map((spec) => (
-                      <span
-                        key={spec}
-                        className="rounded-lg border border-primary/25 bg-primary/[0.08] px-2 py-0.5 font-mono text-[10.5px] font-medium text-silver"
-                      >
-                        {spec}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )
-            })
-          )}
-        </div>
+        <TrainersHub
+          lang={lang}
+          owner={owner}
+          createOpen={trainerCreateOpen}
+          onCreateOpenChange={setTrainerCreateOpen}
+        />
       ) : (
         <div className="mt-4 flex flex-col gap-5">
           {/* Interactive 3D Hero Stage (Workouts -> 3D Exercise Animator; Diets -> 3D Indian Macro Thali) */}
@@ -1103,97 +1058,6 @@ export default function Programs() {
         saving={saveTpl.isPending}
         onSubmit={handleSaveTemplate}
       />
-
-      {/* Trainer Dialog */}
-      <Dialog
-        open={trOpen}
-        onOpenChange={setTrOpen}
-        kicker="Coaching Staff"
-        title={editTr ? 'Edit Trainer' : 'Add Trainer'}
-        width="max-w-md"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setTrOpen(false)}>
-              Cancel
-            </Button>
-            <Button onClick={submitTrainer} loading={saveTrainer.isPending}>
-              {editTr ? 'Save' : 'Add Trainer'}
-            </Button>
-          </>
-        }
-      >
-        <div className="flex flex-col gap-3.5">
-          <Field label="Full Name *">
-            <Input
-              value={trForm.full_name}
-              onChange={(e) => setTrForm((f) => ({ ...f, full_name: e.target.value }))}
-              placeholder="Coach Vikram"
-            />
-          </Field>
-          <Field label="Phone">
-            <Input
-              inputMode="tel"
-              value={trForm.phone}
-              onChange={(e) => setTrForm((f) => ({ ...f, phone: e.target.value }))}
-              placeholder="9876543210"
-            />
-          </Field>
-          <Field label="Specialties (tap chips to toggle or select all)">
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setTrForm((f) => ({ ...f, specialty: TRAINER_SPECIALTIES.join(' · ') }))}
-                  className="cursor-pointer rounded-lg border border-lime/40 bg-lime/10 px-2.5 py-1 font-mono text-[10.5px] font-semibold text-lime hover:bg-lime/20"
-                >
-                  Select All Specialties
-                </button>
-                {TRAINER_SPECIALTIES.map((spec) => {
-                  const selected = parseSpecialties(trForm.specialty)
-                  const active = selected.includes(spec)
-                  return (
-                    <button
-                      key={spec}
-                      type="button"
-                      onClick={() => {
-                        const next = active ? selected.filter((s) => s !== spec) : [...selected, spec]
-                        setTrForm((f) => ({
-                          ...f,
-                          specialty: next.length > 0 ? next.join(' · ') : spec,
-                        }))
-                      }}
-                      className={cn(
-                        'cursor-pointer rounded-lg border px-2 py-1 font-mono text-[10.5px] transition-colors',
-                        active
-                          ? 'border-primary bg-primary/20 text-white'
-                          : 'border-line-soft bg-ink/70 text-mute hover:text-silver',
-                      )}
-                    >
-                      {spec}
-                    </button>
-                  )
-                })}
-              </div>
-              <Input
-                value={trForm.specialty}
-                onChange={(e) => setTrForm((f) => ({ ...f, specialty: e.target.value }))}
-                placeholder="Strength & Conditioning · Indian Nutrition..."
-              />
-            </div>
-          </Field>
-          <div className="flex items-center justify-between rounded-xl border border-line-soft bg-ink/60 px-3.5 py-2.5">
-            <div>
-              <div className="text-xs font-semibold text-white">Active Coach</div>
-              <div className="text-[11px] text-mute">Available for program assignment</div>
-            </div>
-            <SquashToggle
-              checked={trForm.active}
-              onChange={(active) => setTrForm((f) => ({ ...f, active }))}
-              label="Toggle coach active status"
-            />
-          </div>
-        </div>
-      </Dialog>
     </>
   )
 }

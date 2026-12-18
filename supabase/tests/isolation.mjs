@@ -340,19 +340,181 @@ assert.equal(
   1,
 )
 
-// 6. Public gym.catalog exposes each club's official upi_id without cross-tenant leakage
+// 6. Public gym.catalog exposes each club's official upi_id & instagram_handle without cross-tenant leakage
+await login(0)
+assert.equal(
+  (await query("update gym.settings set instagram_handle='vickysardar2551' returning instagram_handle"))[0].instagram_handle,
+  'vickysardar2551',
+)
+await assert.rejects(db.query("update gym.settings set instagram_handle='bad handle!'"))
+await login(1)
+assert.equal((await query("update gym.settings set instagram_handle='staff_blocked' returning instagram_handle")).length, 0)
+
+// 6b. Backward-compatible website validator accepts 6-, 8-, and 9-section orders, ownerBanner, and valid reels; blocks unsafe reels
+await login(0)
+const baseWebsite = {
+  week: ['05:30-22:30', '05:30-22:30', '05:30-22:30', '05:30-22:30', '05:30-22:30', '05:30-22:30', '07:00-12:00'],
+  layout: 'arena',
+  headline: 'Built for',
+  accent: 'more.',
+  intro: 'Strength and cardio.',
+  photo: 'ownerBanner',
+  loginPhoto: 'ownerBanner',
+  motion: true,
+  showLogo: true,
+  showChat: true,
+  showTrial: true,
+  order: ['ticker', 'services', 'zones', 'why', 'lab', 'plans', 'reels', 'gallery', 'visit'],
+  hidden: [],
+  reels: [
+    {
+      id: 'r1',
+      title: 'Heavy Deadlift PR',
+      tag: 'PR Lift',
+      postedOn: '2026-07-09',
+      source: 'instagram',
+      externalId: '18000012345',
+      hidden: false,
+      videoUrl: 'https://example.supabase.co/storage/v1/object/public/club-media/org/reels/r1.mp4',
+      posterUrl: 'https://example.supabase.co/storage/v1/object/public/club-media/org/reels/r1.jpg',
+      instagramUrl: 'https://www.instagram.com/reel/C8xYz123AbC/',
+    },
+  ],
+}
+assert.equal((await query('update gym.settings set website=$1::jsonb returning organization_id', [JSON.stringify(baseWebsite)])).length, 1)
+// Reject invalid postedOn date, unsafe javascript: URL, non-Instagram reel link, and > 6 reels
+await assert.rejects(
+  db.query('update gym.settings set website=$1::jsonb', [
+    JSON.stringify({ ...baseWebsite, reels: [{ id: 'x0', title: 'Bad date', postedOn: '09-07-2026', instagramUrl: 'https://www.instagram.com/reel/C8xYz123AbC/' }] }),
+  ]),
+)
+await assert.rejects(
+  db.query('update gym.settings set website=$1::jsonb', [
+    JSON.stringify({ ...baseWebsite, reels: [{ id: 'x1', title: 'Bad', videoUrl: 'javascript:alert(1)' }] }),
+  ]),
+)
+await assert.rejects(
+  db.query('update gym.settings set website=$1::jsonb', [
+    JSON.stringify({ ...baseWebsite, reels: [{ id: 'x2', title: 'Bad', instagramUrl: 'https://evil.example/reel/123456/' }] }),
+  ]),
+)
+await assert.rejects(
+  db.query('update gym.settings set website=$1::jsonb', [
+    JSON.stringify({
+      ...baseWebsite,
+      reels: Array.from({ length: 7 }, (_, i) => ({
+        id: `r${i}`,
+        title: `Reel ${i}`,
+        instagramUrl: `https://www.instagram.com/reel/AbCdEf12${i}/`,
+      })),
+    }),
+  ]),
+)
+
+// 6c. Instagram sync credential vault is owner-only write, never returns secrets, and stays isolated across orgs
+await login(1) // AF staff cannot inspect or modify Instagram sync credentials
+await assert.rejects(db.query('select gym.instagram_sync_status()'))
+await assert.rejects(db.query("select gym.save_instagram_sync_config('behold','https://feeds.behold.so/AbCdEf123456','')"))
+await assert.rejects(db.query('select * from club_private.instagram_sync_configs'))
+
+await login(0) // AF owner connects Behold feed; invalid SSRF URL rejected; status never exposes feed_url
+await assert.rejects(db.query("select gym.save_instagram_sync_config('behold','https://evil.example/feed','')"))
+const [syncConn] = await query("select gym.save_instagram_sync_config('behold','https://feeds.behold.so/AbCdEf123456','') s")
+assert.equal(syncConn.s.connected, true)
+assert.equal(syncConn.s.provider, 'behold')
+assert.equal('feed_url' in syncConn.s, false)
+assert.equal('access_token' in syncConn.s, false)
+await assert.rejects(db.query('select * from club_private.instagram_sync_configs'))
+await assert.rejects(db.query('select gym.sync_read_instagram_config($1)', [clubs[0].id]))
+
+await login(2) // Tejaswini owner cannot see All Fitness sync connection
+const [tfSync] = await query('select gym.instagram_sync_status() s')
+assert.equal(tfSync.s.connected, false)
+assert.equal(tfSync.s.provider, null)
+
 await exec('set role anon')
+await assert.rejects(db.query('select gym.instagram_sync_status()'))
+await assert.rejects(db.query('select gym.sync_read_instagram_config($1)', [clubs[0].id]))
 assert.equal((await query("select gym.catalog('all-fitness')->>'upi_id' u"))[0].u, 'af.club@upi')
 assert.equal((await query("select gym.catalog('tejaswini')->>'upi_id' u"))[0].u, '')
+assert.equal((await query("select gym.catalog('all-fitness')->>'instagram_handle' u"))[0].u, 'vickysardar2551')
+assert.equal((await query("select gym.catalog('tejaswini')->>'instagram_handle' u"))[0].u, '')
 
 // 7. Structured Indian Diet & Workout Templates + Seeded Head Trainer Wayu + Daily Calorie Log Isolation
 await login(1) // AF staff (Branch 1 only)
-const seededTrainers = await query('select full_name, specialty from gym.trainers')
-assert(seededTrainers.some((t) => t.full_name === 'Wayu' && t.specialty.includes('Indian Nutrition')), 'Head trainer Wayu seeded with all specialties')
+const seededTrainers = await query('select full_name, specialty, shift, experience_years, pt_monthly_fee, max_pt_clients, certifications from gym.trainers')
+const wayu = seededTrainers.find((t) => t.full_name === 'Wayu')
+assert(wayu && wayu.specialty.includes('Indian Nutrition'), 'Head trainer Wayu seeded with all specialties')
+assert.equal(wayu.shift, 'both')
+assert(wayu.experience_years >= 6)
+assert(wayu.pt_monthly_fee > 0)
+assert(wayu.certifications.length > 5)
 const seededTemplates = await query('select kind, level, meta from gym.program_templates')
 assert(seededTemplates.length >= 14, 'All 10 Indian diet & basic-to-advanced workout templates seeded alongside starters')
 assert(seededTemplates.some((t) => t.kind === 'diet' && t.meta?.diet_type === 'budget_desi'))
 assert(seededTemplates.some((t) => t.kind === 'workout' && t.level === 'advanced'))
+
+// 8. DB Cost-Guard Quotas & Payload Bounds Enforcement (Triggers + CHECK constraints)
+await login(0) // AF owner
+// 8a. Trainer quota: 10 per club (AF currently has Wayu + Coach Vikram = 2; adding 8 succeeds, 11th fails)
+for (let i = 3; i <= 10; i++) {
+  await query("insert into gym.trainers(full_name,specialty,shift,experience_years,pt_monthly_fee) values($1,'Strength','morning',3,3000)", [
+    `Coach Slot ${i}`,
+  ])
+}
+assert.equal((await query('select count(*)::int n from gym.trainers'))[0].n, 10)
+await assert.rejects(
+  db.query("insert into gym.trainers(full_name,specialty) values('Coach Overflow 11','Strength')"),
+  /limit reached/i,
+)
+
+// 8b. Program template quota: 15 per kind per club
+const currentWorkouts = (await query("select count(*)::int n from gym.program_templates where kind='workout'"))[0].n
+for (let i = currentWorkouts + 1; i <= 15; i++) {
+  await query(
+    "insert into gym.program_templates(kind,title,goal,level,schedule) values('workout',$1,'general','beginner',$2::jsonb)",
+    [`Extra Workout ${i}`, JSON.stringify([{ label: 'Day 1', items: ['Squat 3x10'] }])],
+  )
+}
+assert.equal((await query("select count(*)::int n from gym.program_templates where kind='workout'"))[0].n, 15)
+await assert.rejects(
+  db.query(
+    "insert into gym.program_templates(kind,title,goal,level,schedule) values('workout','Overflow Workout 16','general','beginner',$1::jsonb)",
+    [JSON.stringify([{ label: 'Day 1', items: ['Squat 3x10'] }])],
+  ),
+  /limit reached/i,
+)
+// Schedule CHECK constraint rejects > 14 blocks
+const fifteenBlocks = Array.from({ length: 15 }, (_, idx) => ({ label: `Day ${idx + 1}`, items: ['Walk'] }))
+await assert.rejects(
+  db.query(
+    "insert into gym.program_templates(kind,title,goal,level,schedule) values('diet','Too Many Meals','general','beginner',$1::jsonb)",
+    [JSON.stringify(fifteenBlocks)],
+  ),
+)
+
+// 8c. Member program quota: 3 per kind per member (tested as AF branch staff)
+await login(1)
+const existingMemberDiets = (
+  await query("select count(*)::int n from gym.member_programs where member_id=$1 and kind='diet'", [members[0].id])
+)[0].n
+for (let i = existingMemberDiets + 1; i <= 3; i++) {
+  await query(
+    "insert into gym.member_programs(member_id,kind,title,schedule) values($1,'diet',$2,$3::jsonb)",
+    [members[0].id, `Diet Plan ${i}`, JSON.stringify([{ label: 'Meal 1', items: ['Dal Roti'] }])],
+  )
+}
+assert.equal(
+  (await query("select count(*)::int n from gym.member_programs where member_id=$1 and kind='diet'", [members[0].id]))[0].n,
+  3,
+)
+await assert.rejects(
+  db.query(
+    "insert into gym.member_programs(member_id,kind,title,schedule) values($1,'diet','Overflow Diet 4',$2::jsonb)",
+    [members[0].id, JSON.stringify([{ label: 'Meal 1', items: ['Dal Roti'] }])],
+  ),
+  /limit reached/i,
+)
 
 const [nlog] = await query(
   "insert into gym.member_nutrition_logs(member_id,logged_on,target_kcal,target_protein_g,water_l,target_steps,steps,walking_mins,meals,total_kcal,total_protein_g) values($1,'2026-12-16',1655,105,3.5,10000,7500,55,$2::jsonb,480,29) returning *",

@@ -18,8 +18,13 @@ import {
   type IndianRecipe,
   type WalkingPlan,
 } from '@config/exerciseAndRecipeLibrary'
+import {
+  SUPPLEMENT_TIER_LABELS,
+  type SupplementGuide,
+  type SupplementStack,
+} from '@config/supplementLibrary'
 import { durationLabel, fmtDate, fmtDateTime, inr, memberCode } from './format'
-import type { MessageLang } from './types'
+import type { MessageLang, Trainer } from './types'
 
 const SANS_FONT = '"Noto Sans Devanagari", "Kohinoor Devanagari", Inter, system-ui, sans-serif'
 
@@ -1799,6 +1804,577 @@ export async function generateWalkingPlanPdf(input: WalkingPlanPdfInput): Promis
   return {
     blob,
     filename: `${client.prefix.toLowerCase()}-walking-${slugFilePart(plan.title)}${lang === 'en' ? '' : `-${lang}`}.pdf`,
+  }
+}
+
+export interface SupplementGuidePdfInput {
+  guide: SupplementGuide
+  gymName?: string
+  gymPhone?: string
+  memberName?: string
+  lang?: MessageLang
+}
+
+async function renderSupplementGuidePdfPage(
+  input: SupplementGuidePdfInput,
+  pageLang: 'en' | 'hi',
+  pal: ThemePalette,
+  logoImg: HTMLImageElement | null,
+  coverImg: HTMLImageElement | null,
+): Promise<PdfJpegPage> {
+  const { guide } = input
+  const isHi = pageLang === 'hi'
+  const W = 1240
+  const H = 1754
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas 2D context unavailable')
+
+  const clubName = (input.gymName ?? '').trim() || client.name
+  const clubPhone = (input.gymPhone ?? '').trim() || client.phoneDisplay
+  const titleText = isHi ? guide.hindiTitle : guide.title
+  const tierText = isHi ? SUPPLEMENT_TIER_LABELS[guide.tier].hi : SUPPLEMENT_TIER_LABELS[guide.tier].en
+  const dosageText = isHi ? guide.hindiDosage : guide.dosage
+  const timingText = isHi ? guide.hindiTiming : guide.timing
+  const summaryText = isHi ? guide.hindiSummary : guide.summary
+  const benefits = isHi ? guide.hindiBenefits : guide.benefits
+  const cautions = isHi ? guide.hindiCautions : guide.cautions
+  const swapText = isHi ? guide.hindiDesiFoodSwap : guide.desiFoodSwap
+
+  ctx.fillStyle = pal.white
+  ctx.fillRect(0, 0, W, H)
+
+  const grad = ctx.createLinearGradient(52, 48, W - 52, 260)
+  grad.addColorStop(0, pal.ink)
+  grad.addColorStop(0.65, pal.primaryDeep)
+  grad.addColorStop(1, pal.primary)
+  fillRoundRect(ctx, 52, 48, W - 104, 212, 22, grad)
+
+  fillRoundRect(ctx, 84, 82, 114, 114, 18, pal.white)
+  if (logoImg) {
+    const pad = 14
+    const ratio = Math.min((114 - pad * 2) / logoImg.width, (114 - pad * 2) / logoImg.height)
+    ctx.drawImage(
+      logoImg,
+      84 + (114 - logoImg.width * ratio) / 2,
+      82 + (114 - logoImg.height * ratio) / 2,
+      logoImg.width * ratio,
+      logoImg.height * ratio,
+    )
+  }
+
+  ctx.fillStyle = pal.silver
+  ctx.font = `700 16px ${SANS_FONT}`
+  ctx.fillText(
+    isHi
+      ? `${clubName.toUpperCase()}  ·  कोच सप्लीमेंट गाइड${input.memberName ? `  ·  ${input.memberName}` : ''}`
+      : `${clubName.toUpperCase()}  ·  COACH SUPPLEMENT GUIDE${input.memberName ? `  ·  FOR ${input.memberName.toUpperCase()}` : ''}`,
+    224,
+    112,
+  )
+
+  ctx.fillStyle = pal.white
+  ctx.font = `800 31px ${SANS_FONT}`
+  ctx.fillText(fitText(ctx, titleText, 650), 224, 158)
+
+  ctx.fillStyle = pal.silver
+  ctx.font = `600 20px ${SANS_FONT}`
+  ctx.fillText(fitText(ctx, `${tierText}  ·  ${guide.monthlyInr}`, 650), 224, 196)
+
+  ctx.fillStyle = pal.white
+  ctx.font = `600 17px ${SANS_FONT}`
+  ctx.fillText(fitText(ctx, `${isHi ? 'मात्रा' : 'Dosage'}: ${dosageText}`, 650), 224, 232)
+
+  if (coverImg) {
+    ctx.save()
+    roundRectPath(ctx, W - 294, 72, 210, 164, 16)
+    ctx.clip()
+    const scale = Math.max(210 / coverImg.width, 164 / coverImg.height)
+    const dw = coverImg.width * scale
+    const dh = coverImg.height * scale
+    ctx.drawImage(coverImg, W - 294 + (210 - dw) / 2, 72 + (164 - dh) / 2, dw, dh)
+    ctx.restore()
+    strokeRoundRect(ctx, W - 294, 72, 210, 164, 16, pal.white, 3)
+  }
+
+  // Summary + Timing Box
+  let y = 286
+  ctx.font = `500 19px ${SANS_FONT}`
+  const sumLines = wrapLines(ctx, summaryText, W - 160)
+  const timingLines = wrapLines(ctx, `${isHi ? 'सही समय' : 'Best Timing'}: ${timingText}`, W - 160)
+  const sumH = 38 + sumLines.length * 30 + timingLines.length * 30 + 28
+  fillRoundRect(ctx, 52, y, W - 104, sumH, 16, pal.receiptPaper)
+  strokeRoundRect(ctx, 52, y, W - 104, sumH, 16, pal.receiptBorder, 1.6)
+  let sy = y + 40
+  ctx.fillStyle = pal.receiptInk
+  ctx.font = `600 19px ${SANS_FONT}`
+  for (const line of sumLines) {
+    ctx.fillText(line, 78, sy)
+    sy += 30
+  }
+  sy += 8
+  ctx.fillStyle = pal.primaryDeep
+  ctx.font = `700 18px ${SANS_FONT}`
+  for (const line of timingLines) {
+    ctx.fillText(line, 78, sy)
+    sy += 30
+  }
+  y += sumH + 22
+
+  // Key Benefits Card
+  ctx.font = `500 20px ${SANS_FONT}`
+  const benWrapped = benefits.map((b) => wrapLines(ctx, b, W - 180))
+  const benCount = benWrapped.reduce((s, a) => s + a.length, 0)
+  const benH = 74 + benCount * 34 + 24
+  fillRoundRect(ctx, 52, y, W - 104, benH, 18, pal.white)
+  strokeRoundRect(ctx, 52, y, W - 104, benH, 18, pal.receiptBorder, 1.8)
+  fillRoundRect(ctx, 52, y, W - 104, 54, 18, pal.receiptPaper)
+  ctx.fillStyle = pal.receiptPaid
+  ctx.font = `800 20px ${SANS_FONT}`
+  ctx.fillText(isHi ? 'मुख्य फायदे (KEY BENEFITS)' : 'EVIDENCE-BASED BENEFITS', 78, y + 35)
+  let by = y + 84
+  ctx.fillStyle = pal.receiptInk
+  ctx.font = `500 20px ${SANS_FONT}`
+  for (const lines of benWrapped) {
+    lines.forEach((line, i) => {
+      ctx.fillText(i === 0 ? `✓  ${line}` : `    ${line}`, 80, by)
+      by += 34
+    })
+  }
+  y += benH + 22
+
+  // Cautions Card
+  ctx.font = `500 20px ${SANS_FONT}`
+  const cauWrapped = cautions.map((c) => wrapLines(ctx, c, W - 180))
+  const cauCount = cauWrapped.reduce((s, a) => s + a.length, 0)
+  const cauH = 74 + cauCount * 34 + 24
+  fillRoundRect(ctx, 52, y, W - 104, cauH, 18, pal.white)
+  strokeRoundRect(ctx, 52, y, W - 104, cauH, 18, pal.receiptDue, 1.8)
+  fillRoundRect(ctx, 52, y, W - 104, 54, 18, pal.receiptPaper)
+  ctx.fillStyle = pal.primaryDeep
+  ctx.font = `800 20px ${SANS_FONT}`
+  ctx.fillText(isHi ? 'सावधानियाँ व सुरक्षा निर्देश' : 'SAFETY & AUTHENTICITY CAUTIONS', 78, y + 35)
+  let cy = y + 84
+  ctx.fillStyle = pal.receiptInk
+  ctx.font = `500 20px ${SANS_FONT}`
+  for (const lines of cauWrapped) {
+    lines.forEach((line, i) => {
+      ctx.fillText(i === 0 ? `•  ${line}` : `    ${line}`, 80, cy)
+      cy += 34
+    })
+  }
+  y += cauH + 22
+
+  // Desi Food Swap Box
+  ctx.font = `500 19px ${SANS_FONT}`
+  const swapLines = wrapLines(ctx, swapText, W - 180)
+  const swapH = 62 + swapLines.length * 30 + 18
+  fillRoundRect(ctx, 52, y, W - 104, swapH, 16, pal.receiptPaper)
+  strokeRoundRect(ctx, 52, y, W - 104, swapH, 16, pal.receiptPaid, 2)
+  ctx.fillStyle = pal.receiptPaid
+  ctx.font = `800 17px ${SANS_FONT}`
+  ctx.fillText(isHi ? 'देसी घर के भोजन का विकल्प' : 'DESI WHOLE-FOOD ALTERNATIVE', 78, y + 34)
+  ctx.fillStyle = pal.receiptInk
+  ctx.font = `500 19px ${SANS_FONT}`
+  swapLines.forEach((line, i) => {
+    ctx.fillText(line, 78, y + 66 + i * 30)
+  })
+
+  // Footer
+  ctx.strokeStyle = pal.receiptBorder
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(52, H - 72)
+  ctx.lineTo(W - 52, H - 72)
+  ctx.stroke()
+  ctx.fillStyle = pal.receiptLabel
+  ctx.font = '500 15px "JetBrains Mono", monospace'
+  ctx.fillText(
+    `${clubName}${clubPhone ? `  ·  Desk: ${clubPhone}` : ''}  ·  Verify FSSAI & consult doctor for medical conditions`,
+    52,
+    H - 38,
+  )
+
+  return canvasToJpegPage(canvas)
+}
+
+export async function generateSupplementGuidePdf(input: SupplementGuidePdfInput): Promise<{ blob: Blob; filename: string }> {
+  const { guide } = input
+  const lang = input.lang ?? 'en'
+  const pal = readThemePalette()
+  const [logoImg, coverImg] = await Promise.all([loadImage(`/${client.logo}`), loadImage(guide.image)])
+  const clubName = (input.gymName ?? '').trim() || client.name
+  const pageLangs: ('en' | 'hi')[] = lang === 'both' ? ['en', 'hi'] : [lang]
+  const pages: PdfJpegPage[] = []
+  for (const pl of pageLangs) {
+    pages.push(await renderSupplementGuidePdfPage(input, pl, pal, logoImg, coverImg))
+  }
+  const pdfBytes =
+    pages.length === 1
+      ? jpegBytesToPdf(pages[0]!.jpegBytes, pages[0]!.widthPx, pages[0]!.heightPx, {
+          title: `${clubName} Supplement Guide - ${guide.title}`,
+          author: clubName,
+        })
+      : jpegPagesToPdf(pages, {
+          title: `${clubName} Supplement Guide (EN + HI) - ${guide.title}`,
+          author: clubName,
+        })
+  const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' })
+  return {
+    blob,
+    filename: `${client.prefix.toLowerCase()}-supplement-${slugFilePart(guide.title)}${lang === 'en' ? '' : `-${lang}`}.pdf`,
+  }
+}
+
+export interface SupplementStackPdfInput {
+  stack: SupplementStack
+  gymName?: string
+  gymPhone?: string
+  memberName?: string
+  lang?: MessageLang
+}
+
+async function renderSupplementStackPdfPage(
+  input: SupplementStackPdfInput,
+  pageLang: 'en' | 'hi',
+  pal: ThemePalette,
+  logoImg: HTMLImageElement | null,
+  coverImg: HTMLImageElement | null,
+): Promise<PdfJpegPage> {
+  const { stack } = input
+  const isHi = pageLang === 'hi'
+  const W = 1240
+  const H = 1754
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas 2D context unavailable')
+
+  const clubName = (input.gymName ?? '').trim() || client.name
+  const clubPhone = (input.gymPhone ?? '').trim() || client.phoneDisplay
+  const titleText = isHi ? stack.hindiTitle : stack.title
+  const goalText = isHi ? stack.hindiGoal : stack.goal
+  const noteText = isHi ? stack.hindiDietNote : stack.dietNote
+  const tips = isHi ? stack.hindiCoachTips : stack.coachTips
+
+  ctx.fillStyle = pal.white
+  ctx.fillRect(0, 0, W, H)
+
+  const grad = ctx.createLinearGradient(52, 48, W - 52, 260)
+  grad.addColorStop(0, pal.ink)
+  grad.addColorStop(0.65, pal.primaryDeep)
+  grad.addColorStop(1, pal.primary)
+  fillRoundRect(ctx, 52, 48, W - 104, 212, 22, grad)
+
+  fillRoundRect(ctx, 84, 82, 114, 114, 18, pal.white)
+  if (logoImg) {
+    const pad = 14
+    const ratio = Math.min((114 - pad * 2) / logoImg.width, (114 - pad * 2) / logoImg.height)
+    ctx.drawImage(
+      logoImg,
+      84 + (114 - logoImg.width * ratio) / 2,
+      82 + (114 - logoImg.height * ratio) / 2,
+      logoImg.width * ratio,
+      logoImg.height * ratio,
+    )
+  }
+
+  ctx.fillStyle = pal.silver
+  ctx.font = `700 16px ${SANS_FONT}`
+  ctx.fillText(
+    isHi
+      ? `${clubName.toUpperCase()}  ·  सप्लीमेंट स्टैक प्लान${input.memberName ? `  ·  ${input.memberName}` : ''}`
+      : `${clubName.toUpperCase()}  ·  SUPPLEMENT STACK PROTOCOL${input.memberName ? `  ·  FOR ${input.memberName.toUpperCase()}` : ''}`,
+    224,
+    112,
+  )
+
+  ctx.fillStyle = pal.white
+  ctx.font = `800 31px ${SANS_FONT}`
+  ctx.fillText(fitText(ctx, titleText, 650), 224, 158)
+
+  ctx.fillStyle = pal.silver
+  ctx.font = `600 20px ${SANS_FONT}`
+  ctx.fillText(fitText(ctx, `${goalText}  ·  ${stack.monthlyInr}`, 650), 224, 196)
+
+  ctx.fillStyle = pal.white
+  ctx.font = `500 16px ${SANS_FONT}`
+  ctx.fillText(fitText(ctx, noteText, 650), 224, 232)
+
+  if (coverImg) {
+    ctx.save()
+    roundRectPath(ctx, W - 294, 72, 210, 164, 16)
+    ctx.clip()
+    const scale = Math.max(210 / coverImg.width, 164 / coverImg.height)
+    const dw = coverImg.width * scale
+    const dh = coverImg.height * scale
+    ctx.drawImage(coverImg, W - 294 + (210 - dw) / 2, 72 + (164 - dh) / 2, dw, dh)
+    ctx.restore()
+    strokeRoundRect(ctx, W - 294, 72, 210, 164, 16, pal.white, 3)
+  }
+
+  let y = 286
+  const itemLines = stack.items.map((it, idx) => ({
+    head: `${idx + 1}. ${isHi ? it.hindiName : it.name}`,
+    sub: `${it.dose}  ·  ${isHi ? it.hindiTiming : it.timing}`,
+  }))
+  const cardH = 74 + itemLines.length * 76 + 24
+  fillRoundRect(ctx, 52, y, W - 104, cardH, 18, pal.white)
+  strokeRoundRect(ctx, 52, y, W - 104, cardH, 18, pal.receiptBorder, 1.8)
+  fillRoundRect(ctx, 52, y, W - 104, 54, 18, pal.receiptPaper)
+  ctx.fillStyle = pal.primaryDeep
+  ctx.font = `800 20px ${SANS_FONT}`
+  ctx.fillText(isHi ? 'दैनिक सप्लीमेंट व टाइमिंग शेड्यूल' : 'DAILY STACK DOSAGE & TIMING', 78, y + 35)
+
+  let iy = y + 88
+  for (const row of itemLines) {
+    ctx.fillStyle = pal.receiptInk
+    ctx.font = `700 21px ${SANS_FONT}`
+    ctx.fillText(fitText(ctx, row.head, W - 160), 80, iy)
+    ctx.fillStyle = pal.receiptMuted
+    ctx.font = `500 18px ${SANS_FONT}`
+    ctx.fillText(fitText(ctx, row.sub, W - 160), 104, iy + 30)
+    iy += 76
+  }
+  y += cardH + 24
+
+  // Coach Tips
+  ctx.font = `500 19px ${SANS_FONT}`
+  const tipWrapped = tips.map((t) => wrapLines(ctx, t, W - 180))
+  const tipCount = tipWrapped.reduce((s, a) => s + a.length, 0)
+  const tipH = 74 + tipCount * 34 + 22
+  fillRoundRect(ctx, 52, y, W - 104, tipH, 16, pal.receiptPaper)
+  strokeRoundRect(ctx, 52, y, W - 104, tipH, 16, pal.receiptPaid, 2)
+  ctx.fillStyle = pal.receiptPaid
+  ctx.font = `800 18px ${SANS_FONT}`
+  ctx.fillText(isHi ? 'कोच निर्देश व सुरक्षा टिप्स' : 'COACH GUIDELINES & SAFETY', 78, y + 36)
+  let ty = y + 76
+  ctx.fillStyle = pal.receiptInk
+  ctx.font = `500 19px ${SANS_FONT}`
+  for (const lines of tipWrapped) {
+    lines.forEach((line, i) => {
+      ctx.fillText(i === 0 ? `✓  ${line}` : `    ${line}`, 80, ty)
+      ty += 34
+    })
+  }
+
+  ctx.strokeStyle = pal.receiptBorder
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(52, H - 72)
+  ctx.lineTo(W - 52, H - 72)
+  ctx.stroke()
+  ctx.fillStyle = pal.receiptLabel
+  ctx.font = '500 15px "JetBrains Mono", monospace'
+  ctx.fillText(
+    `${clubName}${clubPhone ? `  ·  Desk: ${clubPhone}` : ''}  ·  Generated ${fmtDateTime(new Date().toISOString())}`,
+    52,
+    H - 38,
+  )
+
+  return canvasToJpegPage(canvas)
+}
+
+export async function generateSupplementStackPdf(input: SupplementStackPdfInput): Promise<{ blob: Blob; filename: string }> {
+  const { stack } = input
+  const lang = input.lang ?? 'en'
+  const pal = readThemePalette()
+  const [logoImg, coverImg] = await Promise.all([loadImage(`/${client.logo}`), loadImage(stack.image)])
+  const clubName = (input.gymName ?? '').trim() || client.name
+  const pageLangs: ('en' | 'hi')[] = lang === 'both' ? ['en', 'hi'] : [lang]
+  const pages: PdfJpegPage[] = []
+  for (const pl of pageLangs) {
+    pages.push(await renderSupplementStackPdfPage(input, pl, pal, logoImg, coverImg))
+  }
+  const pdfBytes =
+    pages.length === 1
+      ? jpegBytesToPdf(pages[0]!.jpegBytes, pages[0]!.widthPx, pages[0]!.heightPx, {
+          title: `${clubName} Supplement Stack - ${stack.title}`,
+          author: clubName,
+        })
+      : jpegPagesToPdf(pages, {
+          title: `${clubName} Supplement Stack (EN + HI) - ${stack.title}`,
+          author: clubName,
+        })
+  const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' })
+  return {
+    blob,
+    filename: `${client.prefix.toLowerCase()}-stack-${slugFilePart(stack.title)}${lang === 'en' ? '' : `-${lang}`}.pdf`,
+  }
+}
+
+export interface TrainerCardPdfInput {
+  trainer: Trainer
+  activeClients?: number
+  gymName?: string
+  gymPhone?: string
+  lang?: MessageLang
+}
+
+export async function generateTrainerCardPdf(input: TrainerCardPdfInput): Promise<{ blob: Blob; filename: string }> {
+  const { trainer } = input
+  const isHi = input.lang === 'hi'
+  const W = 1240
+  const H = 1754
+  const canvas = document.createElement('canvas')
+  canvas.width = W
+  canvas.height = H
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('Canvas 2D context unavailable')
+
+  const pal = readThemePalette()
+  const logoImg = await loadImage(`/${client.logo}`)
+  const clubName = (input.gymName ?? '').trim() || client.name
+  const clubPhone = (input.gymPhone ?? '').trim() || client.phoneDisplay
+  const exp = trainer.experience_years ?? 2
+  const ptFee = trainer.pt_monthly_fee ?? 0
+  const maxCap = trainer.max_pt_clients ?? 15
+  const activeClients = input.activeClients ?? 0
+  const shiftLabel =
+    trainer.shift === 'morning'
+      ? isHi
+        ? 'मॉर्निंग शिफ्ट'
+        : 'Morning Shift'
+      : trainer.shift === 'evening'
+        ? isHi
+          ? 'इवनिंग शिफ्ट'
+          : 'Evening Shift'
+        : isHi
+          ? 'सुबह व शाम (फुल डे)'
+          : 'Full Day (AM + PM)'
+
+  ctx.fillStyle = pal.white
+  ctx.fillRect(0, 0, W, H)
+
+  const grad = ctx.createLinearGradient(52, 48, W - 52, 270)
+  grad.addColorStop(0, pal.ink)
+  grad.addColorStop(0.65, pal.primaryDeep)
+  grad.addColorStop(1, pal.primary)
+  fillRoundRect(ctx, 52, 48, W - 104, 224, 22, grad)
+
+  fillRoundRect(ctx, 84, 86, 118, 118, 18, pal.white)
+  if (logoImg) {
+    const pad = 14
+    const ratio = Math.min((118 - pad * 2) / logoImg.width, (118 - pad * 2) / logoImg.height)
+    ctx.drawImage(
+      logoImg,
+      84 + (118 - logoImg.width * ratio) / 2,
+      86 + (118 - logoImg.height * ratio) / 2,
+      logoImg.width * ratio,
+      logoImg.height * ratio,
+    )
+  }
+
+  ctx.fillStyle = pal.silver
+  ctx.font = `700 16px ${SANS_FONT}`
+  ctx.fillText(
+    isHi ? `${clubName.toUpperCase()}  ·  पर्सनल ट्रेनिंग कोच कार्ड` : `${clubName.toUpperCase()}  ·  CERTIFIED PERSONAL TRAINING COACH`,
+    228,
+    114,
+  )
+  ctx.fillStyle = pal.white
+  ctx.font = `800 42px ${SANS_FONT}`
+  ctx.fillText(fitText(ctx, trainer.full_name, 760), 228, 168)
+
+  ctx.fillStyle = pal.silver
+  ctx.font = `600 20px ${SANS_FONT}`
+  ctx.fillText(
+    fitText(ctx, trainer.certifications || `${exp}+ yrs Coaching · ${shiftLabel}`, 760),
+    228,
+    210,
+  )
+  if (trainer.phone) {
+    ctx.fillStyle = pal.white
+    ctx.font = '600 18px "JetBrains Mono", monospace'
+    ctx.fillText(`Phone / WhatsApp: +91 ${trainer.phone}`, 228, 246)
+  }
+
+  // KPI strip
+  let y = 300
+  const kpis = [
+    { label: isHi ? 'अनुभव' : 'EXPERIENCE', value: `${exp}+ yrs`, accent: pal.primaryDeep },
+    { label: isHi ? 'फ्लोर शिफ्ट' : 'SHIFT', value: shiftLabel },
+    { label: isHi ? '1-ऑन-1 PT शुल्क' : 'PT MONTHLY FEE', value: ptFee > 0 ? `${inr(ptFee)}/mo` : 'Ask Desk', accent: pal.receiptPaid },
+    { label: isHi ? 'उपलब्ध स्लॉट' : 'PT CAPACITY', value: `${Math.max(0, maxCap - activeClients)} / ${maxCap} open` },
+  ]
+  const gap = 16
+  const boxW = (W - 104 - gap * 3) / 4
+  kpis.forEach((k, idx) => {
+    const bx = 52 + idx * (boxW + gap)
+    fillRoundRect(ctx, bx, y, boxW, 92, 16, pal.receiptPaper)
+    strokeRoundRect(ctx, bx, y, boxW, 92, 16, pal.receiptBorder, 1.5)
+    ctx.fillStyle = pal.receiptLabel
+    ctx.font = `700 14px ${SANS_FONT}`
+    ctx.fillText(k.label, bx + 18, y + 32)
+    ctx.fillStyle = k.accent ?? pal.receiptInk
+    ctx.font = `800 23px ${SANS_FONT}`
+    ctx.fillText(fitText(ctx, k.value, boxW - 28), bx + 18, y + 70)
+  })
+  y += 124
+
+  // Specialties card
+  const specs = trainer.specialty
+    .split(/[·|]/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const specH = 74 + Math.max(1, specs.length) * 38 + 24
+  fillRoundRect(ctx, 52, y, W - 104, specH, 18, pal.white)
+  strokeRoundRect(ctx, 52, y, W - 104, specH, 18, pal.receiptBorder, 1.8)
+  fillRoundRect(ctx, 52, y, W - 104, 54, 18, pal.receiptPaper)
+  ctx.fillStyle = pal.primaryDeep
+  ctx.font = `800 20px ${SANS_FONT}`
+  ctx.fillText(isHi ? 'कोचिंग विशेषज्ञता (SPECIALTIES)' : 'COACHING SPECIALTIES & PROGRAMS', 78, y + 35)
+  let sy = y + 88
+  ctx.fillStyle = pal.receiptInk
+  ctx.font = `600 21px ${SANS_FONT}`
+  for (const sp of specs) {
+    ctx.fillText(`✓  ${sp}`, 80, sy)
+    sy += 38
+  }
+  y += specH + 24
+
+  if (trainer.bio) {
+    ctx.font = `500 20px ${SANS_FONT}`
+    const bioLines = wrapLines(ctx, trainer.bio, W - 160)
+    const bioH = 66 + bioLines.length * 32 + 20
+    fillRoundRect(ctx, 52, y, W - 104, bioH, 16, pal.receiptPaper)
+    strokeRoundRect(ctx, 52, y, W - 104, bioH, 16, pal.receiptPaid, 2)
+    ctx.fillStyle = pal.receiptPaid
+    ctx.font = `800 18px ${SANS_FONT}`
+    ctx.fillText(isHi ? 'कोच परिचय' : 'ABOUT THE COACH', 78, y + 36)
+    ctx.fillStyle = pal.receiptInk
+    ctx.font = `500 20px ${SANS_FONT}`
+    bioLines.forEach((line, i) => {
+      ctx.fillText(line, 78, y + 70 + i * 32)
+    })
+  }
+
+  ctx.strokeStyle = pal.receiptBorder
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.moveTo(52, H - 72)
+  ctx.lineTo(W - 52, H - 72)
+  ctx.stroke()
+  ctx.fillStyle = pal.receiptLabel
+  ctx.font = '500 16px "JetBrains Mono", monospace'
+  ctx.fillText(
+    `${clubName}${clubPhone ? `  ·  Desk: ${clubPhone}` : ''}  ·  Book Personal Training at Reception`,
+    52,
+    H - 38,
+  )
+
+  const page = await canvasToJpegPage(canvas)
+  const pdfBytes = jpegBytesToPdf(page.jpegBytes, page.widthPx, page.heightPx, {
+    title: `${clubName} Coach - ${trainer.full_name}`,
+    author: clubName,
+  })
+  const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' })
+  return {
+    blob,
+    filename: `${client.prefix.toLowerCase()}-coach-${slugFilePart(trainer.full_name)}.pdf`,
   }
 }
 

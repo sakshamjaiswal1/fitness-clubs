@@ -163,13 +163,37 @@ export interface MemberMetric {
   created_at: string
 }
 
+export type TrainerShift = 'morning' | 'evening' | 'both'
+
 export interface Trainer {
   id: string
   full_name: string
   phone: string
   specialty: string
+  shift?: TrainerShift
+  experience_years?: number
+  certifications?: string
+  pt_monthly_fee?: number
+  max_pt_clients?: number
+  bio?: string
   active: boolean
   created_at: string
+}
+
+export interface TrainerClientAssignment {
+  id: string
+  trainer_id: string | null
+  member_id: string
+  kind: ProgramKind
+  title: string
+  assigned_on: string
+  members?: {
+    id: string
+    full_name: string
+    member_no: number
+    phone: string
+    status?: MemberStatus
+  } | null
 }
 
 export type ProgramBlock = RichProgramBlock

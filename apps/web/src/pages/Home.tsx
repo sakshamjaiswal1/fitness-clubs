@@ -13,8 +13,10 @@ import BodyZone3D from '@modules/components/BodyZone3D'
 import GoalPassLab from '@modules/components/GoalPassLab'
 import TrialModal, { type TrialPreset } from '@modules/components/TrialModal'
 import Pricing from '@modules/components/Pricing'
+import ReelShowcase from '@modules/components/ReelShowcase'
 import WhatsAppIcon from '@modules/components/WhatsAppIcon'
 import { formatINR } from '@config/site'
+import { normalizeInstagramHandle } from '@config/instagram'
 import { labels, imagePath, type Website, type Section } from '@config/website'
 import './club.css'
 
@@ -85,8 +87,23 @@ function Training({ site, studio }: Pick<Catalog, 'site'> & { studio: boolean })
   )
 }
 
-export function Landing({ catalog, design, preview }: { catalog: Catalog; design: Website; preview?: () => void }) {
+export function Landing({
+  catalog,
+  design,
+  instagramHandleOverride,
+  preview,
+}: {
+  catalog: Catalog
+  design: Website
+  instagramHandleOverride?: string
+  preview?: () => void
+}) {
   const { site, plans } = catalog
+  const activeInstagramHandle = normalizeInstagramHandle(
+    instagramHandleOverride !== undefined ? instagramHandleOverride : site.instagramHandle ?? '',
+  )
+  const effectiveSite =
+    instagramHandleOverride !== undefined ? { ...site, instagramHandle: activeInstagramHandle } : site
   const [paused, pause] = useState(false)
   const [trialOpen, setTrialOpen] = useState(false)
   const [trialPreset, setTrialPreset] = useState<TrialPreset | null>(null)
@@ -98,10 +115,12 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
     setTrialPreset(preset ?? null)
     setTrialOpen(true)
   }
+  const hasReelsContent = Boolean(activeInstagramHandle || design.reels.some((r) => !r.hidden))
   const order = design.order.filter(
     (id) =>
       !design.hidden.includes(id) &&
-      (id !== 'visit' || !!(site.address.length || site.whatsapp || design.week.length || site.email)),
+      (id !== 'reels' || hasReelsContent) &&
+      (id !== 'visit' || !!(effectiveSite.address.length || effectiveSite.whatsapp || design.week.length || effectiveSite.email || activeInstagramHandle)),
   )
   const links = order.filter((id) => labels[id])
   const first = links.includes('plans') && plans.length ? 'plans' : links[0]
@@ -198,6 +217,22 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
         )}
       </>
     ),
+    reels: (
+      <>
+        {title(
+          activeInstagramHandle ? `@${activeInstagramHandle}` : 'Instagram reels',
+          studio ? 'In motion on Instagram.' : 'Watch us lift.',
+        )}
+        <ReelShowcase
+          clubName={effectiveSite.shortName}
+          instagramHandle={activeInstagramHandle}
+          reels={design.reels}
+          motion={motion}
+          studio={studio}
+          onBookTrial={showTrial ? () => openTrial() : undefined}
+        />
+      </>
+    ),
     gallery: (
       <>
         {title('Gallery', studio ? 'In motion.' : 'On the floor.')}
@@ -207,7 +242,7 @@ export function Landing({ catalog, design, preview }: { catalog: Catalog; design
     visit: (
       <>
         {title('Location & hours', 'Visit the club.')}
-        <Visit site={site} week={design.week} chat={chat} contact={contact} motion={motion} />
+        <Visit site={effectiveSite} week={design.week} chat={chat} contact={contact} motion={motion} />
       </>
     ),
   }

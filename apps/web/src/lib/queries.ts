@@ -1,6 +1,8 @@
 import client from '#client'
 import { localReview } from '@config/website'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { ClubReel, InstagramSyncProvider, InstagramSyncStatus } from '@config/instagram'
+import type { Website } from '@config/website'
 import { supabase } from '@clubs/api/src/supabase'
 import { addDaysISO, istDayStart, todayISO } from './format'
 import type {
@@ -35,6 +37,8 @@ import type {
   ProgramTemplate,
   Settings,
   Trainer,
+  TrainerClientAssignment,
+  TrainerShift,
 } from './types'
 import type { FitnessGoal } from '@config/fitnessMath'
 import type { LoggedFoodEntry, ProgramMeta } from '@config/nutritionEngine'
@@ -543,6 +547,19 @@ export const useTrainers = () =>
     queryFn: async () => unwrap<Trainer[]>(await supabase.from('trainers').select('*').order('full_name')),
   })
 
+export interface SaveTrainerValues {
+  full_name: string
+  phone: string
+  specialty: string
+  shift?: TrainerShift
+  experience_years?: number
+  certifications?: string
+  pt_monthly_fee?: number
+  max_pt_clients?: number
+  bio?: string
+  active: boolean
+}
+
 export const useSaveTrainer = () => {
   const invalidate = useInvalidate()
   return useMutation({
@@ -551,7 +568,7 @@ export const useSaveTrainer = () => {
       values,
     }: {
       id?: string
-      values: { full_name: string; phone: string; specialty: string; active: boolean }
+      values: SaveTrainerValues
     }) => {
       const q = id
         ? supabase.from('trainers').update(values).eq('id', id).select().single()
@@ -561,6 +578,28 @@ export const useSaveTrainer = () => {
     onSuccess: invalidate,
   })
 }
+
+export const useTrainerAssignments = () =>
+  useQuery({
+    queryKey: ['trainer_assignments'],
+    queryFn: async () => {
+      const res = await supabase
+        .from('member_programs')
+        .select('id, trainer_id, member_id, kind, title, assigned_on, members(id, full_name, member_no, phone)')
+        .not('trainer_id', 'is', null)
+        .order('assigned_on', { ascending: false })
+        .limit(200)
+      if (res.error) throw new Error(res.error.message)
+      return ((res.data ?? []) as unknown[]).map((row) => {
+        const r = row as Record<string, unknown>
+        const m = Array.isArray(r.members) ? r.members[0] : r.members
+        return {
+          ...r,
+          members: (m ?? null) as TrainerClientAssignment['members'],
+        } as TrainerClientAssignment
+      })
+    },
+  })
 
 export const useDeleteTrainer = () => {
   const invalidate = useInvalidate()
@@ -629,7 +668,10 @@ export const useMemberPrograms = (memberId: string | undefined) =>
 export const useAssignMemberProgram = () => {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (values: {
+    mutationFn: async ({
+      replaceId,
+      ...values
+    }: {
       member_id: string
       template_id: string | null
       trainer_id: string | null
@@ -638,7 +680,13 @@ export const useAssignMemberProgram = () => {
       schedule: ProgramBlock[]
       meta?: ProgramMeta
       notes: string | null
-    }) => unwrap<MemberProgram>(await supabase.from('member_programs').insert(values).select().single()),
+      replaceId?: string | null
+    }) => {
+      if (replaceId) {
+        unwrap(await supabase.from('member_programs').delete().eq('id', replaceId))
+      }
+      return unwrap<MemberProgram>(await supabase.from('member_programs').insert(values).select().single())
+    },
     onSuccess: invalidate,
   })
 }
@@ -788,3 +836,66 @@ export const useHourlyAttendance = () =>
     queryKey: ['hourly_attendance'],
     queryFn: async () => unwrap<HourlyAttendance[]>(await supabase.from('hourly_attendance').select('*')),
   })
+
+/* ---------- Instagram Reels Auto-Sync (Owner-Only Vault + Edge Function) ---------- */
+
+export const useInstagramSyncStatus = (enabled = true) =>
+  useQuery({
+    queryKey: ['instagram_sync_status'],
+    enabled,
+    queryFn: async () => {
+      const res = await supabase.rpc('instagram_sync_status')
+      if (res.error) return null
+      return res.data as InstagramSyncStatus
+    },
+    staleTime: 60_000,
+  })
+
+export const useSaveInstagramSyncConfig = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (input: {
+      provider: InstagramSyncProvider | 'none'
+      feedUrl?: string
+      accessToken?: string
+    }) =>
+      unwrap<InstagramSyncStatus>(
+        await supabase.rpc('save_instagram_sync_config', {
+          p_provider: input.provider,
+          p_feed_url: input.feedUrl ?? '',
+          p_access_token: input.accessToken ?? '',
+        }),
+      ),
+    onSuccess: invalidate,
+  })
+}
+
+export const useSyncInstagramReels = () => {
+  const invalidate = useInvalidate()
+  return useMutation({
+    mutationFn: async (fallbackWebsite?: Website) => {
+      const { data, error } = await supabase.functions.invoke<{
+        ok: boolean
+        synced: number
+        totalReels: number
+        reels: ClubReel[]
+        status: InstagramSyncStatus
+        error?: string
+      }>('sync-instagram-reels', {
+        body: fallbackWebsite ? { fallbackWebsite } : {},
+      })
+      if (error) {
+        let message = error.message
+        const ctx = (error as { context?: Response }).context
+        if (ctx && typeof ctx.json === 'function') {
+          const parsed = await ctx.json().catch(() => null)
+          if (parsed && typeof parsed.error === 'string' && parsed.error) message = parsed.error
+        }
+        throw new Error(message || 'Instagram sync failed')
+      }
+      if (!data?.ok) throw new Error(data?.error || 'Instagram sync failed')
+      return data
+    },
+    onSuccess: invalidate,
+  })
+}

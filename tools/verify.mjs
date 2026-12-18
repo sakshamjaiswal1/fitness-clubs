@@ -15,8 +15,13 @@ for (const club of clients) {
   const tokens = css.match(/--[\w-]+(?=:)/g).sort()
   keys ??= tokens
   assert.deepEqual(tokens, keys, club.id + ' theme contract')
-  for (const file of [club.logo, club.icon, club.cover, 'campaign.jpg']) assert(existsSync(theme + '/' + file), file)
-  assert.deepEqual([...club.design.order].sort(), ['gallery', 'lab', 'plans', 'services', 'ticker', 'visit', 'why', 'zones'])
+  const extraFiles = Object.values(club.extraPhotos ?? {}).map((p) => p.file)
+  for (const file of [club.logo, club.icon, club.cover, 'campaign.jpg', ...extraFiles])
+    assert(existsSync(theme + '/' + file), file)
+  assert.deepEqual(
+    [...club.design.order].sort(),
+    ['gallery', 'lab', 'plans', 'reels', 'services', 'ticker', 'visit', 'why', 'zones'],
+  )
   assert(['studio', 'arena'].includes(club.design.layout))
   assert(club.services.length > 0)
   if (club.coaching) assert(existsSync('apps/web/public' + club.coaching.image))
@@ -34,15 +39,18 @@ for (const club of clients) {
     )
     assert(read(root + '/index.html').includes(club.name))
     assert(read(root + '/_redirects').includes('/index.html 200'))
-    for (const asset of [club.logo, club.icon, club.cover, 'campaign.jpg']) assert(existsSync(root + '/' + asset))
+    for (const asset of [club.logo, club.icon, club.cover, 'campaign.jpg', ...extraFiles])
+      assert(existsSync(root + '/' + asset), root + '/' + asset)
     const data = files
       .filter((f) => /\.(html|js|css)$/.test(f))
       .map((f) => read(root + '/' + f))
       .join('\n')
     assert(data.includes('/admin'))
     for (const other of clients.filter((c) => c.id !== club.id)) {
-      for (const value of [other.shortName, other.email, other.whatsapp].filter(Boolean))
+      for (const value of [other.shortName, other.email, other.whatsapp, other.instagramHandle].filter(Boolean))
         assert(!data.includes(value), club.id + ' contains ' + other.id + ' data')
+      for (const otherPhoto of Object.values(other.extraPhotos ?? {}).map((p) => p.file))
+        assert(!existsSync(root + '/' + otherPhoto), club.id + ' contains ' + other.id + ' asset ' + otherPhoto)
     }
   }
   console.log(club.id, 'passed')

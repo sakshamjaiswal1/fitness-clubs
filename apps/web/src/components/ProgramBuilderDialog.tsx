@@ -29,8 +29,10 @@ import {
   type MuscleGroup,
 } from '@config/exerciseAndRecipeLibrary'
 import type { FitnessGoal } from '@config/fitnessMath'
+import { DB_LIMITS, memberPlanLimitForKind } from '@config/dbLimits'
 import { Exercise3DViewer } from '@/components/Exercise3DViewer'
 import { Diet3DPlate } from '@/components/Diet3DPlate'
+import { SquashToggle } from '@/components/interactions'
 import { Button, Dialog, Field, Input, NativeSelect, Textarea } from '@/components/ui'
 import { validateSafeText } from '@/lib/validation'
 import type { ProgramBlock, ProgramKind, ProgramLevel, ProgramTemplate, Trainer } from '@/lib/types'
@@ -47,6 +49,7 @@ export interface ProgramBuilderOutput {
   trainerId?: string | null
   notes?: string | null
   saveAsTemplate?: boolean
+  replaceOldest?: boolean
 }
 
 interface BuilderState {
@@ -194,6 +197,7 @@ export interface ProgramBuilderDialogProps {
   editingTemplate?: ProgramTemplate | null
   duplicate?: boolean
   memberName?: string
+  memberPlanCounts?: { workout: number; diet: number }
   trainers?: Trainer[]
   saving?: boolean
   onSubmit: (output: ProgramBuilderOutput) => Promise<void> | void
@@ -215,6 +219,7 @@ function ProgramBuilderDialogInner({
   editingTemplate = null,
   duplicate = false,
   memberName,
+  memberPlanCounts,
   trainers = [],
   saving = false,
   onSubmit,
@@ -226,6 +231,7 @@ function ProgramBuilderDialogInner({
     return fresh
   })
   const [activeBlockIdx, setActiveBlockIdx] = useState(0)
+  const [replaceOldest, setReplaceOldest] = useState(false)
 
   // Workout exercise picker state
   const [exQuery, setExQuery] = useState('')
@@ -269,7 +275,12 @@ function ProgramBuilderDialogInner({
   }
 
   const addBlock = () => {
+    if (builder.blocks.length >= DB_LIMITS.scheduleBlocksPerPlan) {
+      toast.error(`Max ${DB_LIMITS.scheduleBlocksPerPlan} blocks per plan to keep plans crisp & DB storage lean`)
+      return
+    }
     setBuilder((prev) => {
+      if (prev.blocks.length >= DB_LIMITS.scheduleBlocksPerPlan) return prev
       const nextNum = prev.blocks.length + 1
       const nextBlock: ProgramBlock =
         prev.kind === 'diet'
@@ -396,6 +407,10 @@ function ProgramBuilderDialogInner({
       toast.error('Add at least one meal or workout day with items')
       return
     }
+    if (cleanBlocks.length > DB_LIMITS.scheduleBlocksPerPlan) {
+      toast.error(`Maximum ${DB_LIMITS.scheduleBlocksPerPlan} schedule blocks allowed per plan`)
+      return
+    }
 
     const totals = sumScheduleMacros(cleanBlocks)
     const swaps = builder.swapsText.split('\n').map((l) => l.trim()).filter(Boolean)
@@ -439,10 +454,14 @@ function ProgramBuilderDialogInner({
       trainerId: builder.trainerId || null,
       notes: builder.notes.trim() || null,
       saveAsTemplate: builder.saveAsTemplate,
+      replaceOldest,
     })
   }
 
   const isDiet = builder.kind === 'diet'
+  const memberKindCount = memberPlanCounts ? (isDiet ? memberPlanCounts.diet : memberPlanCounts.workout) : 0
+  const memberKindLimit = memberPlanLimitForKind(builder.kind)
+  const atMemberPlanLimit = Boolean(memberName && memberKindCount >= memberKindLimit)
   const dialogKicker = memberName
     ? `Custom Plan for ${memberName}`
     : editingTemplate && !duplicate
@@ -784,9 +803,14 @@ function ProgramBuilderDialogInner({
                   </span>
                 </button>
               ))}
-              <Button size="sm" variant="outline" onClick={addBlock}>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={addBlock}
+                disabled={builder.blocks.length >= DB_LIMITS.scheduleBlocksPerPlan}
+              >
                 <Plus className="size-3.5" />
-                Add {isDiet ? 'Meal' : 'Workout Day'}
+                Add {isDiet ? 'Meal' : 'Workout Day'} ({builder.blocks.length}/{DB_LIMITS.scheduleBlocksPerPlan})
               </Button>
             </div>
             {builder.blocks.length > 1 && (
@@ -1201,6 +1225,24 @@ function ProgramBuilderDialogInner({
             />
           </Field>
         </div>
+
+        {atMemberPlanLimit && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-amber/45 bg-amber/[0.08] px-3.5 py-2.5 text-xs">
+            <div className="min-w-0">
+              <div className="font-semibold text-white">
+                {memberName} already has {memberKindCount}/{memberKindLimit} {isDiet ? 'diet' : 'workout'} plans saved
+              </div>
+              <div className="text-[11px] text-silver">
+                Turn on to automatically replace the oldest {isDiet ? 'diet' : 'workout'} plan when saving
+              </div>
+            </div>
+            <SquashToggle
+              checked={replaceOldest}
+              onChange={setReplaceOldest}
+              label="Replace oldest plan automatically"
+            />
+          </div>
+        )}
       </div>
     </Dialog>
   )
