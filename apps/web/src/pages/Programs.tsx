@@ -141,9 +141,9 @@ function CalorieFoodExplorer({ lang }: { lang: MessageLang }) {
   }
 
   return (
-    <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-      <div className="flex flex-col gap-4">
-        <section className="panel p-4 sm:p-5">
+    <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section className="panel min-w-0 p-4 sm:p-5">
           <SectionTitle>Member Calorie &amp; Macro Calculator</SectionTitle>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label="Weight (kg)">
@@ -297,7 +297,7 @@ function CalorieFoodExplorer({ lang }: { lang: MessageLang }) {
         </section>
       </div>
 
-      <section className="panel flex flex-col gap-3 p-4 sm:p-5">
+      <section className="panel flex min-w-0 flex-col gap-3 overflow-hidden p-4 sm:p-5">
         <SectionTitle action={<span className="font-mono text-xs text-mute">{foods.length} Indian foods</span>}>
           Indian Local Food Database
         </SectionTitle>
@@ -318,7 +318,7 @@ function CalorieFoodExplorer({ lang }: { lang: MessageLang }) {
         </div>
 
         {/* One-Tap Food Category Pills */}
-        <div className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-0.5">
+        <div className="no-scrollbar -mx-1 flex touch-pan-x gap-1.5 overflow-x-auto px-1 pb-0.5">
           {(['all', ...(Object.keys(FOOD_CATEGORY_LABELS) as FoodCategory[])] as const).map((cat) => (
             <button
               key={cat}
@@ -579,7 +579,7 @@ export default function Programs() {
       />
 
       {/* Row 1: Primary Studio Glide Tabs + Live EN/Hindi Toggle */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <GlideTabs
           value={tab}
           onChange={setTab}
@@ -603,7 +603,7 @@ export default function Programs() {
 
       {/* Row 2: Dedicated Clean Filter Bar for Workouts & Indian Diets (zero jagged wrapping!) */}
       {(tab === 'diet' || tab === 'workout') && (
-        <div className="mt-3 flex flex-col gap-2 rounded-xl border border-line-soft bg-coal/80 p-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-3 flex min-w-0 flex-col gap-2 overflow-hidden rounded-xl border border-line-soft bg-coal/80 p-2.5 sm:flex-row sm:items-center sm:justify-between">
           {/* Mobile: Quick Filter Sheet trigger + swipeable Level/Diet pills */}
           <div className="flex items-center gap-2 sm:hidden">
             <button
@@ -771,8 +771,8 @@ export default function Programs() {
                 lang={lang}
                 fallbackImage={EXERCISE_MODELS[showcaseChoice.modelId].thumbUrl}
               />
-              <section className="panel flex flex-col justify-between gap-3.5 p-3.5 sm:p-5">
-                <div>
+              <section className="panel flex min-w-0 flex-col justify-between gap-3.5 overflow-hidden p-3.5 sm:p-5">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-md border border-primary/40 bg-primary/15 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-ember uppercase">
                       <Sparkles className="size-3" />
@@ -790,7 +790,7 @@ export default function Programs() {
                   </p>
 
                   {/* Mobile: horizontal swipe carousel; sm+: 3-column grid */}
-                  <div className="no-scrollbar -mx-3.5 mt-3 flex gap-2 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:mt-3.5 sm:grid sm:grid-cols-3 sm:gap-1.5 sm:px-0 sm:pb-0">
+                  <div className="no-scrollbar -mx-3.5 mt-3 flex touch-pan-x gap-2 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:mt-3.5 sm:grid sm:grid-cols-3 sm:gap-1.5 sm:px-0 sm:pb-0">
                     {SHOWCASE_MOVES.map((m) => {
                       const active = showcaseChoice.id === m.id
                       const thumb = EXERCISE_MODELS[m.modelId].thumbUrl
@@ -843,8 +843,8 @@ export default function Programs() {
                 budgetInr={featuredDietMacros.budget}
                 lang={lang}
               />
-              <section className="panel flex flex-col justify-between gap-3.5 p-3.5 sm:p-5">
-                <div>
+              <section className="panel flex min-w-0 flex-col justify-between gap-3.5 overflow-hidden p-3.5 sm:p-5">
+                <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="inline-flex items-center gap-1 rounded-md border border-lime/35 bg-lime/10 px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider text-lime uppercase">
                       <Sparkles className="size-3" />
@@ -862,7 +862,7 @@ export default function Programs() {
                   </p>
 
                   {filteredTemplates.length > 0 && (
-                    <div className="no-scrollbar -mx-3.5 mt-3 flex gap-1.5 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:mt-3.5 sm:flex-wrap sm:px-0 sm:pb-0">
+                    <div className="no-scrollbar -mx-3.5 mt-3 flex touch-pan-x gap-1.5 overflow-x-auto px-3.5 pb-1 sm:mx-0 sm:mt-3.5 sm:flex-wrap sm:px-0 sm:pb-0">
                       {filteredTemplates.slice(0, 6).map((d, idx) => (
                         <button
                           key={d.id}

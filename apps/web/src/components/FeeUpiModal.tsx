@@ -444,7 +444,7 @@ function FeeUpiModalContent({
             {copiedKey === 'msg' ? 'Copied' : 'Copy text'}
           </button>
         </div>
-        <pre className="max-h-44 overflow-y-auto rounded-lg border border-line-soft bg-coal/80 p-3 font-sans text-xs leading-relaxed whitespace-pre-wrap text-silver">
+        <pre className="max-h-44 overflow-x-hidden overflow-y-auto rounded-lg border border-line-soft bg-coal/80 p-3 font-sans text-xs leading-relaxed break-words whitespace-pre-wrap text-silver">
           {messageText}
         </pre>
       </div>

@@ -209,7 +209,7 @@ export default function AppShell() {
   const newLeads = leads?.filter((l) => l.status === 'new').length ?? 0
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full w-full max-w-full overflow-x-clip">
       {/* desktop rail */}
       <aside className="grain knurl hidden w-[248px] shrink-0 flex-col border-r border-line-soft bg-coal lg:flex">
         <div className="flex h-[72px] items-center px-5">
@@ -233,14 +233,15 @@ export default function AppShell() {
         </div>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         {/* mobile bar */}
         <header
-          className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-line-soft bg-coal/92 px-3 backdrop-blur-md lg:hidden"
+          className="shrink-0 border-b border-line-soft bg-coal/92 backdrop-blur-md lg:hidden"
           style={{ paddingTop: 'env(safe-area-inset-top)' }}
         >
+          <div className="flex h-14 min-w-0 items-center justify-between gap-2 px-3">
           <Wordmark compact />
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
@@ -279,7 +280,7 @@ export default function AppShell() {
                       </button>
                     </RDialog.Close>
                   </div>
-                  <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-x-hidden overflow-y-auto p-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
                     <NavItems onNavigate={() => setOpen(false)} />
                     <SignOut />
                   </div>
@@ -287,10 +288,11 @@ export default function AppShell() {
               </RDialog.Portal>
             </RDialog.Root>
           </div>
+          </div>
         </header>
 
-        <main key={pathname} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-          <div className="mx-auto w-full max-w-[1400px] px-3 pt-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-5 sm:pt-6 lg:px-8 lg:py-7">
+        <main key={pathname} className="min-h-0 w-full min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain">
+          <div className="mx-auto w-full min-w-0 max-w-[1400px] px-3 pt-3.5 pb-[calc(5.25rem+env(safe-area-inset-bottom))] sm:px-5 sm:pt-6 lg:px-8 lg:py-7">
             <Outlet />
           </div>
         </main>

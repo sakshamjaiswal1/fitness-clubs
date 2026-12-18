@@ -860,6 +860,8 @@
   display: grid;
   grid-template-columns: 54% 46%;
   min-height: 100svh;
+  max-width: 100%;
+  overflow-x: clip;
 }
 .login-art {
   position: relative;

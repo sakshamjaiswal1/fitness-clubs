@@ -270,9 +270,9 @@ function Editor({ org, initial, initialInstagram }: { org: string; initial: Desi
           ? 'Local review only. Edits stay in this browser.'
           : 'Publishing updates the homepage and sign-in page.'}
       </p>
-      <div className="grid items-start gap-5 xl:grid-cols-2">
-        <div className="grid gap-5">
-          <section className="panel grid gap-5 p-5">
+      <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+        <div className="grid min-w-0 gap-5">
+          <section className="panel grid min-w-0 gap-5 p-4 sm:p-5">
             <SectionTitle>Look and feel</SectionTitle>
             <div className="grid grid-cols-2 gap-3">
               {(['arena', 'studio'] as const).map((layout) => (
@@ -340,7 +340,7 @@ function Editor({ org, initial, initialInstagram }: { org: string; initial: Desi
             ))}
           </section>
 
-          <section className="panel grid gap-4 p-5">
+          <section className="panel grid min-w-0 gap-4 p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <SectionTitle>Instagram &amp; Reels</SectionTitle>
               <div className="flex items-center gap-2">
@@ -546,8 +546,8 @@ function Editor({ org, initial, initialInstagram }: { org: string; initial: Desi
           </section>
         </div>
 
-        <div className="grid gap-5">
-          <section className="panel p-5">
+        <div className="grid min-w-0 gap-5">
+          <section className="panel min-w-0 p-4 sm:p-5">
             <SectionTitle>Page sections</SectionTitle>
             <p className="my-4 text-sm text-mute">
               Use the arrows to change the order below the hero. Navigation follows visible sections. Instagram Reels is
@@ -585,7 +585,7 @@ function Editor({ org, initial, initialInstagram }: { org: string; initial: Desi
               ))}
             </ol>
           </section>
-          <section className="panel p-5">
+          <section className="panel min-w-0 p-4 sm:p-5">
             <SectionTitle>Visiting hours</SectionTitle>
             <p className="mt-3 mb-4 text-sm text-mute">
               Public schedule in India time. This does not change attendance checkout.
@@ -608,7 +608,7 @@ function Editor({ org, initial, initialInstagram }: { org: string; initial: Desi
                         <span>{day.slice(0, 3)}</span>
                       </div>
                       {slot ? (
-                        <div className="flex min-w-0 flex-1 basis-56 items-center gap-1">
+                        <div className="flex min-w-0 flex-1 basis-48 items-center gap-1">
                           <Input
                             aria-label={day + ' opens'}
                             className="px-1.5"
@@ -642,7 +642,7 @@ function Editor({ org, initial, initialInstagram }: { org: string; initial: Desi
               </>
             )}
           </section>
-          <section className="panel p-5">
+          <section className="panel min-w-0 p-4 sm:p-5">
             <SectionTitle>Display options</SectionTitle>
             {(
               [
@@ -688,7 +688,7 @@ function Editor({ org, initial, initialInstagram }: { org: string; initial: Desi
       </div>
       <dialog
         aria-label="Website preview"
-        className="club-dialog fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-auto bg-ink"
+        className="club-dialog fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-x-hidden overflow-y-auto bg-ink"
         ref={dialog}
         onClose={() => setPreview(false)}
       >
