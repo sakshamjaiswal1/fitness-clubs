@@ -19,7 +19,14 @@
     "05:30-22:30",
     "07:00-12:00"
   ],
-  "instagram": "https://instagram.com/",
+  "instagram": "https://www.instagram.com/vickysardar2551/",
+  "instagramHandle": "vickysardar2551",
+  "extraPhotos": {
+    "ownerBanner": {
+      "label": "Owner banner",
+      "file": "owner-banner.jpg"
+    }
+  },
   "prefix": "AF",
   "logo": "emblem.png",
   "icon": "icon.png",
@@ -94,6 +101,7 @@
       "why",
       "lab",
       "plans",
+      "reels",
       "gallery",
       "visit"
     ]

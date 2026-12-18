@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { ArrowUpRight, Check, Clock3, Copy, Mail, MapPin, Navigation, Phone } from 'lucide-react'
+import InstagramIcon from './InstagramIcon'
 import { clubTime, days, range, timeLabel } from '@config/hours'
+import { instagramProfileUrl, normalizeInstagramHandle } from '@config/instagram'
 import type { site as Site } from '@config/site'
 import WhatsAppIcon from './WhatsAppIcon'
 
@@ -12,41 +14,15 @@ function pointer(e: PointerEvent<HTMLElement>) {
   el.style.setProperty('--py', ((e.clientY - rect.top) / rect.height) * 100 + '%')
 }
 
-function Beacon() {
-  return (
-    <div className="beacon" aria-hidden="true">
-      <div className="beacon-grid" />
-      <svg className="beacon-lines" viewBox="0 0 720 310" preserveAspectRatio="xMidYMid slice">
-        {Array.from({ length: 24 }, (_, i) => (
-          <path
-            key={i}
-            d={`M-40 ${225 + i * 5} C135 ${-102 + i * 13} 212 ${162 + i * 4} 362 ${143 + i * 5} S554 ${20 + i * 11} 770 ${72 + i * 8}`}
-          />
-        ))}
-        <path
-          className="beacon-route"
-          pathLength="100"
-          d="M-30 255 Q56 183 130 200 T260 214 L360 170 L511 114 Q571 75 750 101"
-        />
-      </svg>
-      <div className="beacon-orbits">
-        <i />
-        <i />
-        <i />
-        <b />
-      </div>
-      <div className="beacon-pin">
-        <MapPin fill="currentColor" strokeWidth={1.4} size={62} />
-      </div>
-    </div>
-  )
-}
 function Address({ site, motion }: { site: typeof Site; motion: boolean }) {
   const [feedback, set] = useState('')
   const timer = useRef<number | undefined>(undefined)
   const address = site.address.join(', ')
+  const query = site.mapsQuery || address
   const destination =
-    'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(site.mapsQuery || address)
+    'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(query)
+  const mapEmbed =
+    'https://maps.google.com/maps?q=' + encodeURIComponent(query) + '&t=&z=15&ie=UTF8&iwloc=&output=embed'
   useEffect(() => () => clearTimeout(timer.current), [])
   async function copy() {
     try {
@@ -60,19 +36,28 @@ function Address({ site, motion }: { site: typeof Site; motion: boolean }) {
   }
   return (
     <article className="visit-surface visit-address" onPointerMove={motion ? pointer : undefined}>
-      <a
-        href={destination}
-        className="visit-map"
-        target="_blank"
-        rel="noreferrer"
-        aria-label="Open directions in Google Maps"
-      >
-        <Beacon />
-        <span className="visit-label">
-          <MapPin size={16} /> Location
+      <div className="visit-map">
+        <iframe
+          className="visit-map-frame"
+          title={`${site.name} location map`}
+          src={mapEmbed}
+          loading="lazy"
+          referrerPolicy="no-referrer-when-downgrade"
+          allowFullScreen
+        />
+        <span className="visit-label visit-map-pill">
+          <MapPin size={15} /> Location
         </span>
-        <ArrowUpRight className="visit-out" size={21} />
-      </a>
+        <a
+          href={destination}
+          className="visit-out visit-map-pill"
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Open directions in Google Maps"
+        >
+          <ArrowUpRight size={18} />
+        </a>
+      </div>
       <div className="visit-address-info">
         <h3>{site.address[0].split(',')[0]}</h3>
         <p>{address}</p>
@@ -172,13 +157,15 @@ export default function Visit({
   contact: string
   motion: boolean
 }) {
+  const igHandle = normalizeInstagramHandle(site.instagramHandle ?? '')
+  const igUrl = instagramProfileUrl(igHandle)
   return (
     <div className="visit-grid">
       {!!site.address.length && <Address site={site} motion={motion} />}
-      {(week.length > 0 || site.whatsapp || site.email) && (
+      {(week.length > 0 || site.whatsapp || site.email || igUrl) && (
         <div className="visit-side">
           {week.length === 7 && <Hours week={week} motion={motion} />}
-          {(site.whatsapp || site.email) && (
+          {(site.whatsapp || site.email || igUrl) && (
             <article className="visit-surface visit-contact" onPointerMove={motion ? pointer : undefined}>
               {site.whatsapp && (
                 <a href={'tel:+' + site.whatsapp}>
@@ -207,6 +194,16 @@ export default function Visit({
                   </i>
                   <span>WhatsApp</span>
                   <strong>Message the club</strong>
+                  <ArrowUpRight size={18} />
+                </a>
+              )}
+              {igUrl && (
+                <a href={igUrl} target="_blank" rel="noreferrer">
+                  <i>
+                    <InstagramIcon size={19} />
+                  </i>
+                  <span>Instagram</span>
+                  <strong>@{igHandle}</strong>
                   <ArrowUpRight size={18} />
                 </a>
               )}

@@ -314,6 +314,7 @@ export interface GymRows {
     website: unknown
     morning_cutoff: string
     morning_checkout: string
+    instagram_handle: string
   }
   trainers: {
     organization_id: string
@@ -323,5 +324,11 @@ export interface GymRows {
     specialty: string
     active: boolean
     created_at: string
+    shift: string
+    experience_years: number
+    certifications: string
+    pt_monthly_fee: number
+    max_pt_clients: number
+    bio: string
   }
 }

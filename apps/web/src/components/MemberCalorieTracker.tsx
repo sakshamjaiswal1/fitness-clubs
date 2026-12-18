@@ -27,6 +27,7 @@ import {
   type LoggedFoodEntry,
   type MealSlot,
 } from '@config/nutritionEngine'
+import { DB_LIMITS } from '@config/dbLimits'
 import { estimateWalkingBurnKcal, stepsToKm } from '@config/exerciseAndRecipeLibrary'
 import { Button, Field, Input, NativeSelect, SectionTitle, Skeleton } from '@/components/ui'
 import { MessageButtons } from '@/components/MessageButtons'
@@ -219,12 +220,20 @@ export function MemberCalorieTracker({
   }
 
   const addIndianFood = async (food: IndianFoodItem) => {
+    if (meals.length >= DB_LIMITS.mealsPerDailyLog) {
+      toast.error(`Daily meal log limit reached (${DB_LIMITS.mealsPerDailyLog} items/day) — remove an item first`)
+      return
+    }
     const entry = scaleFoodToEntry(food, slot, servings)
     await persistDay({ meals: [...meals, entry] })
     toast.success(`Logged ${entry.name} (+${entry.kcal} kcal · +${entry.protein_g}g P)`)
   }
 
   const addCustomFood = async () => {
+    if (meals.length >= DB_LIMITS.mealsPerDailyLog) {
+      toast.error(`Daily meal log limit reached (${DB_LIMITS.mealsPerDailyLog} items/day) — remove an item first`)
+      return
+    }
     const name = customFood.name.trim()
     const kcal = Math.max(0, parseInt(customFood.kcal.replace(/[^\d]/g, ''), 10) || 0)
     if (name.length < 2 || kcal <= 0) {

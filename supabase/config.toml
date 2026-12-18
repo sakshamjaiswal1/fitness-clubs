@@ -3,3 +3,6 @@ project_id = "fitness-clubs"
 schemas = ["public","graphql_public","gym"]
 [auth]
 enable_signup = false
+
+[functions.sync-instagram-reels]
+verify_jwt = false

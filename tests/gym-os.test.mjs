@@ -30,6 +30,19 @@ import {
   generateQrSvg,
   isValidUpiId,
 } from '../libs/config/src/upi.ts'
+import {
+  MAX_CLUB_REELS,
+  canonicalInstagramReelUrl,
+  extractInstagramReelCode,
+  formatReelDate,
+  instagramProfileUrl,
+  instagramReelsTabUrl,
+  isSafeMediaUrl,
+  isValidBeholdFeedUrl,
+  normalizeInstagramHandle,
+  sanitizeClubReels,
+  validateInstagramHandle,
+} from '../libs/config/src/instagram.ts'
 import { jpegBytesToPdf, jpegPagesToPdf } from '../libs/config/src/pdfWriter.ts'
 import {
   calculateDailyNutritionTargets,
@@ -55,6 +68,18 @@ import {
   stepsToKm,
   WALKING_PLANS,
 } from '../libs/config/src/exerciseAndRecipeLibrary.ts'
+import {
+  DB_LIMITS,
+  getQuotaStatus,
+  memberPlanLimitForKind,
+  templateLimitForKind,
+} from '../libs/config/src/dbLimits.ts'
+import {
+  SUPPLEMENT_GUIDES,
+  SUPPLEMENT_SAFETY_CHECKLIST,
+  SUPPLEMENT_STACKS,
+  SUPPLEMENT_TIER_LABELS,
+} from '../libs/config/src/supplementLibrary.ts'
 import { bumpVersion, formatChangelog, parseTag } from '../tools/release-version.mjs'
 
 test('sanitizeString strips control, null, and bidi chars and trims', () => {
@@ -436,4 +461,122 @@ test('exerciseAndRecipeLibrary maps exercises to 3D animations, recipes, and wal
   const inclineBurn = estimateWalkingBurnKcal(10000, 70, 12)
   assert.equal(flatBurn, 400)
   assert(inclineBurn > flatBurn * 1.5, '12% incline should burn substantially more calories than flat ground')
+})
+
+test('dbLimits computes cost-guard quotas and near-limit / at-limit flags accurately', () => {
+  assert.equal(DB_LIMITS.workoutTemplatesPerClub, 15)
+  assert.equal(DB_LIMITS.dietTemplatesPerClub, 15)
+  assert.equal(DB_LIMITS.trainersPerClub, 10)
+  assert.equal(DB_LIMITS.memberWorkoutsPerMember, 3)
+  assert.equal(DB_LIMITS.memberDietsPerMember, 3)
+  assert.equal(DB_LIMITS.scheduleBlocksPerPlan, 14)
+  assert.equal(DB_LIMITS.mealsPerDailyLog, 25)
+  assert.equal(templateLimitForKind('workout'), 15)
+  assert.equal(templateLimitForKind('diet'), 15)
+  assert.equal(memberPlanLimitForKind('workout'), 3)
+  assert.equal(memberPlanLimitForKind('diet'), 3)
+
+  const ok = getQuotaStatus(5, 10)
+  assert.equal(ok.pct, 50)
+  assert.equal(ok.remaining, 5)
+  assert.equal(ok.nearLimit, false)
+  assert.equal(ok.atLimit, false)
+
+  const near = getQuotaStatus(8, 10)
+  assert.equal(near.nearLimit, true)
+  assert.equal(near.atLimit, false)
+
+  const full = getQuotaStatus(15, 15)
+  assert.equal(full.remaining, 0)
+  assert.equal(full.nearLimit, false)
+  assert.equal(full.atLimit, true)
+})
+
+test('supplementLibrary provides bilingual EN+Hindi guides, stacks, safety checklist, and valid cover photos', () => {
+  assert(SUPPLEMENT_GUIDES.length >= 8, 'Should provide 8+ supplement guides')
+  assert(SUPPLEMENT_STACKS.length >= 4, 'Should provide 4+ goal stacks')
+  assert(SUPPLEMENT_SAFETY_CHECKLIST.length >= 5, 'Should provide 5+ FSSAI safety checks')
+  assert.equal(Object.keys(SUPPLEMENT_TIER_LABELS).length, 3)
+
+  for (const g of SUPPLEMENT_GUIDES) {
+    assert(g.image.startsWith('/images/foods/'), `Supplement ${g.id} missing /images/foods/ cover`)
+    assert(existsSync(`apps/web/public${g.image}`), `Missing supplement cover photo: ${g.image}`)
+    assert(g.hindiTitle.length > 2, `Supplement ${g.id} missing hindiTitle`)
+    assert(g.hindiDosage.length > 2, `Supplement ${g.id} missing hindiDosage`)
+    assert(g.hindiTiming.length > 2, `Supplement ${g.id} missing hindiTiming`)
+    assert(g.hindiSummary.length > 10, `Supplement ${g.id} missing hindiSummary`)
+    assert.equal(g.hindiBenefits.length, g.benefits.length, `Supplement ${g.id} hindiBenefits length mismatch`)
+    assert.equal(g.hindiCautions.length, g.cautions.length, `Supplement ${g.id} hindiCautions length mismatch`)
+    assert(g.hindiDesiFoodSwap.length > 5, `Supplement ${g.id} missing hindiDesiFoodSwap`)
+  }
+
+  for (const st of SUPPLEMENT_STACKS) {
+    assert(st.image.startsWith('/images/foods/'), `Stack ${st.id} missing /images/foods/ cover`)
+    assert(existsSync(`apps/web/public${st.image}`), `Missing stack cover photo: ${st.image}`)
+    assert(st.hindiTitle.length > 2, `Stack ${st.id} missing hindiTitle`)
+    assert(st.items.length >= 2, `Stack ${st.id} must have at least 2 items`)
+    assert.equal(st.hindiCoachTips.length, st.coachTips.length, `Stack ${st.id} hindiCoachTips length mismatch`)
+  }
+
+  for (const check of SUPPLEMENT_SAFETY_CHECKLIST) {
+    assert(check.title.length > 3 && check.hindiTitle.length > 3)
+    assert(check.detail.length > 10 && check.hindiDetail.length > 10)
+  }
+})
+
+test('instagram helpers normalize handles, parse reel URLs, and sanitize club reels safely', () => {
+  assert.equal(normalizeInstagramHandle('@vickysardar2551'), 'vickysardar2551')
+  assert.equal(normalizeInstagramHandle('https://www.instagram.com/vickysardar2551/?hl=en'), 'vickysardar2551')
+  assert.equal(normalizeInstagramHandle('instagram.com/vickysardar2551/'), 'vickysardar2551')
+  assert.equal(normalizeInstagramHandle('   '), '')
+
+  assert.equal(validateInstagramHandle(''), null)
+  assert.equal(validateInstagramHandle('@vickysardar2551'), null)
+  assert.notEqual(validateInstagramHandle('bad handle with spaces!'), null)
+  assert.equal(instagramProfileUrl('@vickysardar2551'), 'https://www.instagram.com/vickysardar2551/')
+  assert.equal(instagramReelsTabUrl('vickysardar2551'), 'https://www.instagram.com/vickysardar2551/reels/')
+
+  assert.equal(extractInstagramReelCode('https://www.instagram.com/reel/C8xYz123AbC/?igsh=xyz'), 'C8xYz123AbC')
+  assert.equal(extractInstagramReelCode('https://instagram.com/reels/D9aBc456XyZ/'), 'D9aBc456XyZ')
+  assert.equal(canonicalInstagramReelUrl('https://www.instagram.com/p/C8xYz123AbC/'), 'https://www.instagram.com/reel/C8xYz123AbC/')
+  assert.equal(canonicalInstagramReelUrl('https://evil.example/reel/C8xYz123AbC/'), '')
+
+  assert.equal(isSafeMediaUrl('https://abc.supabase.co/storage/v1/object/public/club-media/a.mp4'), true)
+  assert.equal(isSafeMediaUrl('/reels/intro.mp4'), true)
+  assert.equal(isSafeMediaUrl('javascript:alert(1)'), false)
+  assert.equal(isSafeMediaUrl('data:text/html,<script>'), false)
+
+  assert.equal(formatReelDate('2025-07-09'), '09 JULY 2025')
+  assert.equal(formatReelDate('2025-06-27'), '27 JUNE 2025')
+  assert.equal(formatReelDate('invalid'), '')
+  assert.equal(isValidBeholdFeedUrl('https://feeds.behold.so/AbCdEf123456'), true)
+  assert.equal(isValidBeholdFeedUrl('https://evil.example/AbCdEf123456'), false)
+
+  const cleaned = sanitizeClubReels([
+    {
+      id: 'ok-1',
+      title: 'Deadlift PR',
+      tag: 'PR',
+      postedOn: '2025-07-09',
+      source: 'instagram',
+      externalId: 'ig123',
+      hidden: true,
+      videoUrl: 'https://cdn.example/a.mp4',
+      instagramUrl: 'https://www.instagram.com/reel/C8xYz123AbC/',
+    },
+    { id: 'bad-js', title: 'XSS', videoUrl: 'javascript:alert(1)' },
+    { id: 'empty', title: 'No links' },
+    ...Array.from({ length: 10 }, (_, i) => ({
+      id: `extra-${i}`,
+      title: `Reel ${i}`,
+      instagramUrl: `https://www.instagram.com/reel/Code1234${i}/`,
+    })),
+  ])
+  assert.equal(cleaned.length, MAX_CLUB_REELS)
+  assert.equal(cleaned[0].id, 'ok-1')
+  assert.equal(cleaned[0].postedOn, '2025-07-09')
+  assert.equal(cleaned[0].source, 'instagram')
+  assert.equal(cleaned[0].externalId, 'ig123')
+  assert.equal(cleaned[0].hidden, true)
+  assert(!cleaned.some((r) => r.id === 'bad-js' || r.id === 'empty'))
 })

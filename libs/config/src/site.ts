@@ -1,7 +1,17 @@
 import client from '#client'
+import type { ClubReel } from './instagram'
+
+export type ExtraPhotoSpec = {
+  label: string
+  file: string
+}
 
 export const site: Omit<typeof client, 'hours' | 'plans' | 'address'> & {
   coaching?: { title: string; description: string; image: string }
+  instagram?: string
+  instagramHandle?: string
+  extraPhotos?: Record<string, ExtraPhotoSpec>
+  defaultReels?: ClubReel[]
   hours: string[]
   address: string[]
   plans: Plan[]
