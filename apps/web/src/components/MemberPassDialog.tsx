@@ -5,8 +5,9 @@ import { toast } from 'sonner'
 import { slug } from '@clubs/api/src/supabase'
 import { Button, Dialog, Stamp } from '@/components/ui'
 import { MessageButtons } from '@/components/MessageButtons'
+import { QrCodeSvg } from '@/components/QrCodeSvg'
 import { fmtDate, memberCode } from '@/lib/format'
-import { buildMemberQrPayload, encodeQrMatrix } from '@/lib/qr'
+import { buildMemberPassQrUrl, encodeQrMatrix } from '@/lib/qr'
 import type { MemberOverview } from '@/lib/types'
 
 export function MemberPassDialog({
@@ -22,11 +23,11 @@ export function MemberPassDialog({
 }) {
   const [tilt, setTilt] = useState({ rx: 0, ry: 0 })
   const code = memberCode(member.member_no)
-  const payload = useMemo(() => buildMemberQrPayload(slug, code, member.id), [code, member.id])
-  const matrix = useMemo(() => encodeQrMatrix(payload), [payload])
+  const payload = useMemo(() => buildMemberPassQrUrl(slug, code, member.id), [code, member.id])
   const clubTitle = gymName?.trim() || client.name
 
   const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return
     const rect = e.currentTarget.getBoundingClientRect()
     const x = (e.clientX - rect.left) / rect.width
     const y = (e.clientY - rect.top) / rect.height
@@ -86,19 +87,23 @@ export function MemberPassDialog({
     ctx.font = 'bold 20px sans-serif'
     ctx.fillText('SHOW THIS QR AT CHECK-IN DESK', 48, 496)
 
-    // White QR container on right
-    const qrBox = 300
-    const qx = 612
-    const qy = 130
-    ctx.fillStyle = tok('--color-white')
-    ctx.fillRect(qx - 18, qy - 18, qrBox + 36, qrBox + 36)
+    // Crisp integer-pixel QR with ISO/IEC 18004 4-module quiet zone on all 4 sides
+    const matrix = encodeQrMatrix(payload)
+    const quiet = 4
+    const totalCells = matrix.length + quiet * 2
+    const cell = Math.max(4, Math.floor(350 / totalCells))
+    const qrOuter = cell * totalCells
+    const qx = 960 - 48 - qrOuter
+    const qy = Math.round((560 - qrOuter) / 2)
 
-    const cell = qrBox / matrix.length
+    ctx.fillStyle = tok('--color-white')
+    ctx.fillRect(qx, qy, qrOuter, qrOuter)
+
     ctx.fillStyle = tok('--color-black')
     matrix.forEach((row, r) => {
       row.forEach((dark, c) => {
         if (dark) {
-          ctx.fillRect(qx + c * cell, qy + r * cell, Math.ceil(cell), Math.ceil(cell))
+          ctx.fillRect(qx + (c + quiet) * cell, qy + (r + quiet) * cell, cell, cell)
         }
       })
     })
@@ -188,23 +193,17 @@ export function MemberPassDialog({
               </div>
             </div>
 
-            <div className="flex shrink-0 flex-col items-center gap-2 self-center rounded-2xl bg-white p-3 shadow-lg">
-              <svg
-                viewBox={`0 0 ${matrix.length} ${matrix.length}`}
-                className="size-36 sm:size-40"
-                role="img"
-                aria-label={`QR code for ${code}`}
-                shapeRendering="crispEdges"
-              >
-                <rect width={matrix.length} height={matrix.length} fill="var(--color-white)" />
-                {matrix.map((row, r) =>
-                  row.map((dark, c) =>
-                    dark ? <rect key={`${r}-${c}`} x={c} y={r} width={1} height={1} fill="var(--color-black)" /> : null,
-                  ),
-                )}
-              </svg>
-              <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-receipt-ink">
-                <QrCode className="size-3" />
+            <div className="flex shrink-0 flex-col items-center gap-2.5 self-center">
+              <div className="overflow-hidden rounded-xl bg-white p-1.5 shadow-lg">
+                <QrCodeSvg
+                  payload={payload}
+                  label={`QR code for ${code}`}
+                  quietZone={4}
+                  className="size-44"
+                />
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-ink/80 px-3 py-1 font-mono text-[11px] font-bold tracking-wider text-silver">
+                <QrCode className="size-3 text-primary" />
                 {code}
               </span>
             </div>

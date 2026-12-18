@@ -399,17 +399,22 @@ export function RecipesAndWalkingHub({
             return (
               <article key={r.id} className="panel flex flex-col overflow-hidden">
                 {/* Visual Photography Header */}
-                <div className="relative h-32 w-full overflow-hidden border-b border-line-soft sm:h-36">
-                  <img src={r.image} alt={r.title} className="h-full w-full object-cover opacity-55" loading="lazy" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-transparent" />
-                  <div className="absolute top-2.5 right-3 left-3 flex flex-wrap items-center justify-between gap-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                <div className="relative flex min-h-36 w-full flex-col justify-between gap-4 overflow-hidden border-b border-line-soft p-3 sm:min-h-40 sm:p-3.5">
+                  <img
+                    src={r.image}
+                    alt={r.title}
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+                    loading="lazy"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/65 to-transparent" />
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <Stamp status="upcoming">{dietLabel}</Stamp>
                       <span className="rounded-md border border-line bg-ink/85 px-2 py-0.5 font-mono text-[10px] font-semibold text-silver">
                         {mealLabel}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 rounded-md border border-line bg-ink/85 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-lime">
                         <Clock className="size-3" />
                         {r.prepMins} {isHi ? 'मिनट' : 'min'}
@@ -421,7 +426,7 @@ export function RecipesAndWalkingHub({
                       />
                     </div>
                   </div>
-                  <div className="absolute right-3.5 bottom-2.5 left-3.5 sm:right-4 sm:bottom-3 sm:left-4">
+                  <div className="relative z-10 min-w-0">
                     <h3 className="font-display text-lg leading-tight font-semibold tracking-wide text-white uppercase sm:text-xl">
                       {primaryTitle}
                     </h3>
@@ -722,10 +727,15 @@ export function RecipesAndWalkingHub({
               const bestTimeLabel = isHi ? plan.hindiBestTime || plan.bestTime : plan.bestTime
               return (
                 <article key={plan.id} className="panel flex flex-col overflow-hidden">
-                  <div className="relative h-32 w-full overflow-hidden border-b border-line-soft">
-                    <img src={plan.image} alt={plan.title} className="h-full w-full object-cover opacity-50" loading="lazy" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/60 to-transparent" />
-                    <div className="absolute top-2.5 right-3 left-3 flex items-center justify-between gap-2">
+                  <div className="relative flex min-h-34 w-full flex-col justify-between gap-3.5 overflow-hidden border-b border-line-soft p-3 sm:p-3.5">
+                    <img
+                      src={plan.image}
+                      alt={plan.title}
+                      className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50"
+                      loading="lazy"
+                    />
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/65 to-transparent" />
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                       <Stamp status="active">
                         <Footprints className="size-3" />
                         {isHi ? plan.hindiGoal || plan.goal : plan.goal}
@@ -734,11 +744,11 @@ export function RecipesAndWalkingHub({
                         {isHi ? LEVEL_LABELS_HI[plan.level] : plan.level}
                       </span>
                     </div>
-                    <div className="absolute right-3.5 bottom-2.5 left-3.5 sm:right-4 sm:bottom-3 sm:left-4">
+                    <div className="relative z-10 min-w-0">
                       <h3 className="font-display text-lg leading-tight font-semibold tracking-wide text-white uppercase">
                         {isHi ? plan.hindiTitle || plan.title : plan.title}
                       </h3>
-                      <div className="truncate text-xs text-silver">{isHi ? plan.title : plan.hindiTitle}</div>
+                      <div className="mt-0.5 truncate text-xs text-silver">{isHi ? plan.title : plan.hindiTitle}</div>
                     </div>
                   </div>
 

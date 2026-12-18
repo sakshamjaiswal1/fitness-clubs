@@ -19,7 +19,8 @@ import {
   isSessionPastAutoCheckout,
   validateShiftPolicy,
 } from '../libs/config/src/attendanceShift.ts'
-import { buildMemberQrPayload, encodeQrMatrix, parseMemberQrPayload } from '../apps/web/src/lib/qr.ts'
+import jsQR from 'jsqr'
+import { buildMemberPassQrUrl, buildMemberQrPayload, encodeQrMatrix, parseMemberQrPayload } from '../apps/web/src/lib/qr.ts'
 import {
   buildGpayDeepLink,
   buildPaytmDeepLink,
@@ -154,6 +155,28 @@ test('fitnessMath calculates Olympic plates, 1RM zones, BMI, and macros accurate
   assert(bulk.targetCalories > bulk.tdee)
 })
 
+function decodeMatrixWithJsQr(matrix, quiet = 4, scale = 4) {
+  const n = matrix.length
+  const total = (n + quiet * 2) * scale
+  const rgba = new Uint8ClampedArray(total * total * 4)
+  rgba.fill(255)
+  for (let r = 0; r < n; r += 1) {
+    for (let c = 0; c < n; c += 1) {
+      if (!matrix[r][c]) continue
+      for (let dy = 0; dy < scale; dy += 1) {
+        for (let dx = 0; dx < scale; dx += 1) {
+          const idx = (((r + quiet) * scale + dy) * total + ((c + quiet) * scale + dx)) * 4
+          rgba[idx] = 0
+          rgba[idx + 1] = 0
+          rgba[idx + 2] = 0
+          rgba[idx + 3] = 255
+        }
+      }
+    }
+  }
+  return jsQR(rgba, total, total)?.data ?? null
+}
+
 test('QR encoder generates standards-compliant matrices and parses member payloads', () => {
   const payload = buildMemberQrPayload('all-fitness', 'AF-0042', '12345678-aaaa-bbbb-cccc-1234567890ab')
   assert.equal(payload, 'CLUBPASS:all-fitness:AF-0042:12345678')
@@ -161,6 +184,30 @@ test('QR encoder generates standards-compliant matrices and parses member payloa
   assert.deepEqual(parsed, { clubSlug: 'all-fitness', code: 'AF-0042', idPrefix: '12345678' })
   assert.deepEqual(parseMemberQrPayload('tf-0007'), { code: 'TF-0007' })
   assert.equal(parseMemberQrPayload('random-garbage'), null)
+
+  // Scannable HTTPS check-in URL works with both native Phone Camera and in-app QR parser
+  const passUrl = buildMemberPassQrUrl(
+    'tejaswini',
+    'TF-0015',
+    'da28e150-aaaa-bbbb-cccc-1234567890ab',
+    'https://tejaswinifitness.shiftold.in/',
+  )
+  assert.equal(passUrl, 'https://tejaswinifitness.shiftold.in/admin/check-in?p=tejaswini:TF-0015:da28e150')
+  assert.deepEqual(parseMemberQrPayload(passUrl), {
+    clubSlug: 'tejaswini',
+    code: 'TF-0015',
+    idPrefix: 'da28e150',
+  })
+  // Legacy ?scan=CLUBPASS:... links and compact tokens also parse cleanly
+  assert.deepEqual(
+    parseMemberQrPayload('https://allfitnessclub.in/admin/check-in?scan=CLUBPASS:all-fitness:AF-0042:12345678'),
+    { clubSlug: 'all-fitness', code: 'AF-0042', idPrefix: '12345678' },
+  )
+  // Without an HTTP(S) origin (Node / SSR), falls back to CLUBPASS payload
+  assert.equal(
+    buildMemberPassQrUrl('tejaswini', 'TF-0015', 'da28e150-aaaa-bbbb-cccc-1234567890ab'),
+    'CLUBPASS:tejaswini:TF-0015:da28e150',
+  )
 
   const mat = encodeQrMatrix(payload)
   assert.equal(mat.length, 29) // Version 3 for 37-byte payload
@@ -172,6 +219,14 @@ test('QR encoder generates standards-compliant matrices and parses member payloa
   assert.equal(mat[7][7], false)
   // Dark module at (size - 8, 8)
   assert.equal(mat[mat.length - 8][8], true)
+
+  // Real-world independent QR decoder (jsQR) round-trip across versions 1..9
+  assert.equal(decodeMatrixWithJsQr(encodeQrMatrix('Hello, world!')), 'Hello, world!')
+  assert.equal(decodeMatrixWithJsQr(mat), payload)
+  assert.equal(decodeMatrixWithJsQr(encodeQrMatrix(passUrl)), passUrl)
+  const longUpi =
+    'upi://pay?pa=allfitnesshealthclub.official@okhdfcbank&pn=All%20Fitness%20Health%20Club&am=4800.00&cu=INR&tn=AF-0124%20Renewal&tr=AF0124'
+  assert.equal(decodeMatrixWithJsQr(encodeQrMatrix(longUpi)), longUpi)
 })
 
 test('tag-only semver release calculator bumps versions cleanly', () => {

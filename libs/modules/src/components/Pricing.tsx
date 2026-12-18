@@ -126,12 +126,14 @@ export default function Pricing({
                   : 'border-line bg-coal'
               }`}
             >
-              {p.featured && (
-                <span className="absolute right-6 top-6 rounded-full bg-primary px-3 py-1 text-xs font-bold uppercase tracking-widest text-white">
-                  Popular
-                </span>
-              )}
-              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-primary">{p.tag}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold uppercase tracking-[0.2em] text-primary">{p.tag}</p>
+                {p.featured && (
+                  <span className="shrink-0 rounded-full bg-primary px-3 py-1 text-xs font-bold uppercase tracking-widest text-white">
+                    Popular
+                  </span>
+                )}
+              </div>
               <h3 className="mt-2 font-display text-3xl font-bold uppercase tracking-wide text-chrome">{p.name}</h3>
 
               <div className="mt-6 flex min-h-[4.5rem] items-end gap-2">

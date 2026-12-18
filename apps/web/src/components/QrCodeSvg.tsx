@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 export function QrCodeSvg({
   payload,
   label,
-  quietZone = 3,
+  quietZone = 4,
   className,
 }: {
   payload: string

@@ -200,6 +200,112 @@ function computeFormatBits(mask: number): number {
   return ((data << 10) | rem) ^ 0x5412
 }
 
+function applyMaskBit(maskId: number, r: number, c: number): boolean {
+  switch (maskId) {
+    case 0:
+      return (r + c) % 2 === 0
+    case 1:
+      return r % 2 === 0
+    case 2:
+      return c % 3 === 0
+    case 3:
+      return (r + c) % 3 === 0
+    case 4:
+      return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0
+    case 5:
+      return ((r * c) % 2) + ((r * c) % 3) === 0
+    case 6:
+      return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0
+    case 7:
+      return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0
+    default:
+      return false
+  }
+}
+
+function writeFormatBits(grid: boolean[][], maskId: number): void {
+  const n = grid.length
+  const fmt = computeFormatBits(maskId)
+  for (let i = 0; i < 6; i += 1) {
+    const bit = ((fmt >> i) & 1) === 1
+    grid[i]![8] = bit
+    grid[8]![n - 1 - i] = bit
+  }
+  grid[7]![8] = ((fmt >> 6) & 1) === 1
+  grid[8]![n - 7] = ((fmt >> 6) & 1) === 1
+  grid[8]![8] = ((fmt >> 7) & 1) === 1
+  grid[8]![n - 8] = ((fmt >> 7) & 1) === 1
+  grid[8]![7] = ((fmt >> 8) & 1) === 1
+  grid[n - 7]![8] = ((fmt >> 8) & 1) === 1
+  for (let i = 9; i < 15; i += 1) {
+    const bit = ((fmt >> i) & 1) === 1
+    grid[8]![14 - i] = bit
+    grid[n - 15 + i]![8] = bit
+  }
+}
+
+function scoreQrMask(grid: boolean[][]): number {
+  const n = grid.length
+  let penalty = 0
+
+  // Rule 1: 5+ consecutive same-color modules in rows or columns
+  for (let i = 0; i < n; i += 1) {
+    let rowRun = 1
+    let colRun = 1
+    for (let j = 1; j < n; j += 1) {
+      if (grid[i]![j] === grid[i]![j - 1]) {
+        rowRun += 1
+        if (rowRun === 5) penalty += 3
+        else if (rowRun > 5) penalty += 1
+      } else {
+        rowRun = 1
+      }
+      if (grid[j]![i] === grid[j - 1]![i]) {
+        colRun += 1
+        if (colRun === 5) penalty += 3
+        else if (colRun > 5) penalty += 1
+      } else {
+        colRun = 1
+      }
+    }
+  }
+
+  // Rule 2: 2x2 same-color blocks
+  for (let r = 0; r < n - 1; r += 1) {
+    for (let c = 0; c < n - 1; c += 1) {
+      const v = grid[r]![c]
+      if (v === grid[r]![c + 1] && v === grid[r + 1]![c] && v === grid[r + 1]![c + 1]) {
+        penalty += 3
+      }
+    }
+  }
+
+  // Rule 3: Finder-like 1:1:3:1:1 patterns (0x5d0 = 10111010000, 0x05d = 00001011101)
+  for (let i = 0; i < n; i += 1) {
+    let rowBits = 0
+    let colBits = 0
+    for (let j = 0; j < n; j += 1) {
+      rowBits = ((rowBits << 1) | (grid[i]![j] ? 1 : 0)) & 0x7ff
+      colBits = ((colBits << 1) | (grid[j]![i] ? 1 : 0)) & 0x7ff
+      if (j >= 10) {
+        if (rowBits === 0x5d0 || rowBits === 0x05d) penalty += 40
+        if (colBits === 0x5d0 || colBits === 0x05d) penalty += 40
+      }
+    }
+  }
+
+  // Rule 4: Balance of dark vs light modules
+  let dark = 0
+  for (let r = 0; r < n; r += 1) {
+    for (let c = 0; c < n; c += 1) {
+      if (grid[r]![c]) dark += 1
+    }
+  }
+  const pct = (dark * 100) / (n * n)
+  penalty += Math.floor(Math.abs(pct - 50) / 5) * 10
+  return penalty
+}
+
 export function generateQrMatrix(text: string): boolean[][] {
   const bytes = new TextEncoder().encode(text)
   const spec =
@@ -347,34 +453,22 @@ export function generateQrMatrix(text: string): boolean[][] {
     }
   }
 
-  const maskId = 0
-  for (let r = 0; r < n; r += 1) {
-    for (let c = 0; c < n; c += 1) {
-      if (!isFunction[r]![c] && (r + c) % 2 === 0) {
-        modules[r]![c] = !modules[r]![c]
-      }
+  // Evaluate all 8 ISO/IEC 18004 masks and pick the lowest-penalty pattern for best scanner reliability
+  let bestGrid: boolean[][] = modules
+  let bestPenalty = Number.POSITIVE_INFINITY
+  for (let maskId = 0; maskId < 8; maskId += 1) {
+    const candidate = modules.map((row, r) =>
+      row.map((val, c) => (!isFunction[r]![c] && applyMaskBit(maskId, r, c) ? !val : val)),
+    )
+    writeFormatBits(candidate, maskId)
+    const penalty = scoreQrMask(candidate)
+    if (penalty < bestPenalty) {
+      bestPenalty = penalty
+      bestGrid = candidate
     }
   }
 
-  const fmt = computeFormatBits(maskId)
-  for (let i = 0; i < 6; i += 1) {
-    const bit = ((fmt >> i) & 1) === 1
-    modules[i]![8] = bit
-    modules[8]![n - 1 - i] = bit
-  }
-  modules[7]![8] = ((fmt >> 6) & 1) === 1
-  modules[8]![n - 7] = ((fmt >> 6) & 1) === 1
-  modules[8]![8] = ((fmt >> 7) & 1) === 1
-  modules[8]![n - 8] = ((fmt >> 7) & 1) === 1
-  modules[8]![7] = ((fmt >> 8) & 1) === 1
-  modules[n - 7]![8] = ((fmt >> 8) & 1) === 1
-  for (let i = 9; i < 15; i += 1) {
-    const bit = ((fmt >> i) & 1) === 1
-    modules[8]![14 - i] = bit
-    modules[n - 15 + i]![8] = bit
-  }
-
-  return modules
+  return bestGrid
 }
 
 export function generateQrSvg(
@@ -384,7 +478,7 @@ export function generateQrSvg(
   const fg = options?.fgColor ?? 'black'
   const bg = options?.bgColor ?? 'white'
   const sizePx = options?.sizePx ?? 200
-  const quiet = options?.quietZone ?? 3
+  const quiet = options?.quietZone ?? 4
   const matrix = generateQrMatrix(text)
   const n = matrix.length
   const total = n + quiet * 2
