@@ -468,16 +468,16 @@ export function SupplementsHub({
                 return (
                   <article key={g.id} className="panel overflow-hidden">
                     {/* Cover Hero Strip */}
-                    <div className="relative h-32 w-full overflow-hidden border-b border-line-soft bg-ink">
+                    <div className="relative flex min-h-32 w-full flex-col justify-between gap-3 overflow-hidden border-b border-line-soft bg-ink p-3 sm:p-3.5">
                       <img
                         src={g.image}
                         alt={g.title}
-                        className="h-full w-full object-cover opacity-55 transition-transform duration-500 hover:scale-105"
+                        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 transition-transform duration-500 hover:scale-105"
                         loading="lazy"
                       />
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-coal via-coal/65 to-transparent" />
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-coal via-coal/70 to-transparent" />
 
-                      <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-between gap-2">
+                      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                         <span
                           className={cn(
                             'rounded-lg border px-2 py-0.5 font-mono text-[10px] font-bold uppercase backdrop-blur-sm',
@@ -493,11 +493,11 @@ export function SupplementsHub({
                         />
                       </div>
 
-                      <div className="absolute right-3.5 bottom-2.5 left-3.5">
-                        <h3 className="truncate font-display text-lg font-bold tracking-wide text-white uppercase sm:text-xl">
+                      <div className="relative z-10 min-w-0">
+                        <h3 className="font-display text-lg leading-tight font-bold tracking-wide text-white uppercase sm:text-xl">
                           {primaryTitle}
                         </h3>
-                        <p className="truncate text-[11.5px] text-silver/90">{secondaryTitle}</p>
+                        <p className="mt-0.5 truncate text-[11.5px] text-silver/90">{secondaryTitle}</p>
                       </div>
                     </div>
 
@@ -695,17 +695,17 @@ export function SupplementsHub({
 
             return (
               <article key={st.id} className="panel overflow-hidden">
-                <div className="relative h-28 w-full overflow-hidden border-b border-line-soft bg-ink">
+                <div className="relative flex min-h-32 w-full flex-col justify-between gap-3 overflow-hidden border-b border-line-soft bg-ink p-3 sm:p-3.5">
                   <img
                     src={st.image}
                     alt={st.title}
-                    className="h-full w-full object-cover opacity-50"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50"
                     loading="lazy"
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-coal via-coal/70 to-transparent" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-coal via-coal/75 to-transparent" />
 
-                  <div className="absolute top-2.5 right-2.5 left-2.5 flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                       <Stamp status="active">
                         {isHi ? LEVEL_LABELS_HI[st.level] : st.level}
                       </Stamp>
@@ -716,7 +716,7 @@ export function SupplementsHub({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <span className="num rounded-lg border border-amber/40 bg-ink/85 px-2 py-0.5 font-mono text-[11px] font-bold text-amber">
                         {st.monthlyInr}
                       </span>
@@ -737,11 +737,11 @@ export function SupplementsHub({
                     </div>
                   </div>
 
-                  <div className="absolute right-3.5 bottom-2.5 left-3.5">
-                    <h3 className="truncate font-display text-lg font-bold tracking-wide text-white uppercase">
+                  <div className="relative z-10 min-w-0">
+                    <h3 className="font-display text-lg leading-tight font-bold tracking-wide text-white uppercase">
                       {isHi ? st.hindiTitle : st.title}
                     </h3>
-                    <p className="truncate text-[11.5px] text-silver/90">
+                    <p className="mt-0.5 truncate text-[11.5px] text-silver/90">
                       {isHi ? st.hindiGoal : st.goal}
                     </p>
                   </div>

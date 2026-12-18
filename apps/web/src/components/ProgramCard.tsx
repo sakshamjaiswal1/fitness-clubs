@@ -229,19 +229,19 @@ export function ProgramCard({
   return (
     <>
       <section className="panel flex min-w-0 flex-col overflow-hidden">
-        {/* Visual Hero Cover Banner */}
-        <div className="relative h-36 w-full overflow-hidden border-b border-line-soft sm:h-40">
+        {/* Visual Hero Cover Banner — normal-flow flex over absolute backdrop so badges & title never collide on mobile */}
+        <div className="relative flex min-h-36 w-full flex-col justify-between gap-4 overflow-hidden border-b border-line-soft p-3 sm:min-h-40 sm:p-4">
           <img
             src={coverImage}
             alt={title}
-            className="h-full w-full object-cover opacity-50 transition-transform duration-500 hover:scale-[1.03]"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50 transition-transform duration-500 hover:scale-[1.03]"
             loading="lazy"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/65 to-ink/20" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink via-ink/70 to-ink/25" />
 
           {/* Top badges + Quick Action Icons */}
-          <div className="absolute top-3 right-3 left-3 flex items-start justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
+          <div className="relative z-10 flex flex-wrap items-start justify-between gap-2">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
               <Stamp status={isDiet ? 'upcoming' : 'active'}>
                 {isDiet ? <Salad className="size-3" /> : <Dumbbell className="size-3" />}
                 {goal ? goal.replace('_', ' ') : kind}
@@ -318,25 +318,27 @@ export function ProgramCard({
           </div>
 
           {/* Bottom title over banner */}
-          <div className="absolute right-4 bottom-3 left-4">
-            <h3 className="font-display text-xl leading-tight font-semibold tracking-wide text-white uppercase">
+          <div className="relative z-10 min-w-0">
+            <h3 className="font-display text-lg leading-tight font-semibold tracking-wide text-white uppercase sm:text-xl">
               {title}
             </h3>
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-silver">
-              {trainerName && (
-                <span className="inline-flex items-center gap-1">
-                  <UserCheck className="size-3.5 text-ember" />
-                  Coach {trainerName}
-                </span>
-              )}
-              {assignedOn && <span className="text-mute">Assigned {fmtDate(assignedOn)}</span>}
-              {m.daily_steps_target ? (
-                <span className="inline-flex items-center gap-1 rounded bg-lime/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-lime">
-                  <Footprints className="size-3" />
-                  {m.daily_steps_target.toLocaleString('en-IN')} steps/day
-                </span>
-              ) : null}
-            </div>
+            {(trainerName || assignedOn || m.daily_steps_target) && (
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-silver">
+                {trainerName && (
+                  <span className="inline-flex items-center gap-1">
+                    <UserCheck className="size-3.5 text-ember" />
+                    Coach {trainerName}
+                  </span>
+                )}
+                {assignedOn && <span className="text-mute">Assigned {fmtDate(assignedOn)}</span>}
+                {m.daily_steps_target ? (
+                  <span className="inline-flex items-center gap-1 rounded bg-lime/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-lime">
+                    <Footprints className="size-3" />
+                    {m.daily_steps_target.toLocaleString('en-IN')} steps/day
+                  </span>
+                ) : null}
+              </div>
+            )}
           </div>
         </div>
 
