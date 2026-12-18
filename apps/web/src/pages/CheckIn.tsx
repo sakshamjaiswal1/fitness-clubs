@@ -262,10 +262,22 @@ type BarcodeDetectorCtor = {
   getSupportedFormats?: () => Promise<string[]>
 }
 
-function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
+type QrScanFeedback = {
+  tone: 'success' | 'warning' | 'error'
+  action: 'checkin' | 'checkout' | 'error'
+  title: string
+  detail: string
+  memberCode?: string
+  memberName?: string
+  at: string
+}
+
+function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFeedback | null> }) {
   const [camActive, setCamActive] = useState(false)
   const [camStarting, setCamStarting] = useState(false)
+  const [processing, setProcessing] = useState(false)
   const [camError, setCamError] = useState('')
+  const [scanAlert, setScanAlert] = useState<QrScanFeedback | null>(null)
   const [manual, setManual] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -275,15 +287,6 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
   useEffect(() => {
     onCodeRef.current = onCode
   }, [onCode])
-  const lastScanRef = useRef<{ val: string; ts: number }>({ val: '', ts: 0 })
-
-  const emitCode = useCallback((raw: string) => {
-    const now = Date.now()
-    if (raw !== lastScanRef.current.val || now - lastScanRef.current.ts > 3500) {
-      lastScanRef.current = { val: raw, ts: now }
-      onCodeRef.current(raw)
-    }
-  }, [])
 
   const stopCamera = useCallback(() => {
     aliveRef.current = false
@@ -298,10 +301,32 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
     setCamStarting(false)
   }, [])
 
+  const processRawCode = useCallback(
+    async (raw: string, closeCameraFirst: boolean) => {
+      if (closeCameraFirst) stopCamera()
+      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try {
+          navigator.vibrate(60)
+        } catch {
+          /* ignore unsupported vibrate */
+        }
+      }
+      setProcessing(true)
+      try {
+        const feedback = await onCodeRef.current(raw)
+        if (feedback) setScanAlert(feedback)
+      } finally {
+        setProcessing(false)
+      }
+    },
+    [stopCamera],
+  )
+
   useEffect(() => () => stopCamera(), [stopCamera])
 
   const startCamera = async () => {
     setCamError('')
+    setScanAlert(null)
     if (!navigator.mediaDevices?.getUserMedia) {
       setCamError('Camera API is unavailable on this browser. Use Scan Photo, a USB scanner, or type the member code below.')
       return
@@ -381,7 +406,11 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
             const hit = jsQR(img.data, w, h, { inversionAttempts: 'attemptBoth' })
             if (hit?.data) raw = hit.data
           }
-          if (raw) emitCode(raw)
+          if (raw) {
+            // Immediately close the camera so staff get clear confirmation and cannot accidentally double-scan
+            void processRawCode(raw, true)
+            return
+          }
         }
         if (aliveRef.current && videoRef.current?.srcObject) {
           rafRef.current = requestAnimationFrame(loop)
@@ -402,6 +431,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
     e.target.value = ''
     if (!file) return
     setCamError('')
+    setScanAlert(null)
     try {
       const { default: jsQR } = await import('jsqr')
       const url = URL.createObjectURL(file)
@@ -428,7 +458,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
           setCamError('No QR code found in that image. Try cropping closer to the QR pass or use live camera.')
           return
         }
-        onCodeRef.current(hit.data)
+        await processRawCode(hit.data, true)
       } finally {
         URL.revokeObjectURL(url)
       }
@@ -440,8 +470,9 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
   const submitManual = (e: React.FormEvent) => {
     e.preventDefault()
     if (!manual.trim()) return
-    onCodeRef.current(manual.trim())
+    const val = manual.trim()
     setManual('')
+    void processRawCode(val, camActive)
   }
 
   return (
@@ -465,7 +496,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
               </Button>
             ) : (
               <Button size="sm" loading={camStarting} onClick={startCamera}>
-                <Camera className="size-4" /> Start Camera Scan
+                <Camera className="size-4" /> {scanAlert ? 'Scan Next' : 'Start Camera Scan'}
               </Button>
             )}
           </div>
@@ -473,6 +504,67 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
       >
         QR Pass Scanner
       </SectionTitle>
+
+      {scanAlert && !camActive && (
+        <div
+          role="alert"
+          className={cn(
+            'flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between',
+            scanAlert.tone === 'success' && 'border-lime/50 bg-lime/10',
+            scanAlert.tone === 'warning' && 'border-amber/50 bg-amber/10',
+            scanAlert.tone === 'error' && 'border-primary/50 bg-primary/10',
+          )}
+        >
+          <div className="flex min-w-0 items-start gap-3">
+            <div
+              className={cn(
+                'grid size-10 shrink-0 place-items-center rounded-xl border',
+                scanAlert.tone === 'success' && 'border-lime/40 bg-lime/15 text-lime',
+                scanAlert.tone === 'warning' && 'border-amber/40 bg-amber/15 text-amber',
+                scanAlert.tone === 'error' && 'border-primary/40 bg-primary/15 text-ember',
+              )}
+            >
+              {scanAlert.tone === 'success' ? (
+                <Check className="size-5" />
+              ) : (
+                <AlertTriangle className="size-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    'font-display text-base font-bold tracking-wide uppercase',
+                    scanAlert.tone === 'success' && 'text-lime',
+                    scanAlert.tone === 'warning' && 'text-amber',
+                    scanAlert.tone === 'error' && 'text-ember',
+                  )}
+                >
+                  {scanAlert.title}
+                </span>
+                {scanAlert.memberCode && (
+                  <span className="rounded-md border border-line bg-ink/60 px-2 py-0.5 font-mono text-[11px] text-silver">
+                    {scanAlert.memberCode}
+                  </span>
+                )}
+                <span className="font-mono text-[11px] text-dim">{scanAlert.at}</span>
+              </div>
+              {scanAlert.memberName && (
+                <div className="mt-0.5 truncate text-sm font-semibold text-white">{scanAlert.memberName}</div>
+              )}
+              <p className="mt-0.5 text-xs text-silver">{scanAlert.detail}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setScanAlert(null)}>
+              Dismiss
+            </Button>
+            <Button size="sm" onClick={startCamera}>
+              <Camera className="size-4" /> Scan Next
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="relative h-64 overflow-hidden rounded-2xl border border-line-soft bg-ink/80">
         <video
@@ -495,11 +587,28 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
         )}
         {!camActive && (
           <div className="relative flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-mute">
-            <div className="grid size-14 place-items-center rounded-2xl border border-line bg-steel text-primary">
-              <QrCode className="size-7" />
+            <div
+              className={cn(
+                'grid size-14 place-items-center rounded-2xl border',
+                scanAlert?.tone === 'success'
+                  ? 'border-lime/40 bg-lime/15 text-lime'
+                  : 'border-line bg-steel text-primary',
+              )}
+            >
+              {processing ? (
+                <RefreshCw className="size-6 animate-spin" />
+              ) : scanAlert?.tone === 'success' ? (
+                <Check className="size-7" />
+              ) : (
+                <QrCode className="size-7" />
+              )}
             </div>
             <p className="max-w-xs text-xs">
-              Start live camera scan on any phone or laptop, upload a pass photo, or focus the input below for a desk USB scanner.
+              {processing
+                ? 'Completing check-in…'
+                : scanAlert?.tone === 'success'
+                  ? `Camera closed after ${scanAlert.action === 'checkout' ? 'check-out' : 'check-in'}. Tap Scan Next for the next member.`
+                  : 'Start live camera scan on any phone or laptop, upload a pass photo, or focus the input below for a desk USB scanner.'}
             </p>
           </div>
         )}
@@ -654,7 +763,7 @@ export default function CheckIn() {
     }
   }
 
-  const doIn = async (m: MemberOverview) => {
+  const doIn = async (m: MemberOverview): Promise<boolean> => {
     setPending(m.id)
     try {
       await checkIn.mutateAsync(m.id)
@@ -673,8 +782,10 @@ export default function CheckIn() {
       }
       setQ('')
       input.current?.focus()
+      return true
     } catch (e) {
       toast.error((e as Error).message)
+      return false
     } finally {
       setPending(null)
     }
@@ -727,6 +838,7 @@ export default function CheckIn() {
   }
 
   const scanBusyRef = useRef(false)
+  const [passDoneAlert, setPassDoneAlert] = useState<QrScanFeedback | null>(null)
 
   const scanParam = params.get('p') ?? params.get('scan')
   const scannedQr = useMemo(() => (scanParam ? parseMemberQrPayload(scanParam) : null), [scanParam])
@@ -753,13 +865,43 @@ export default function CheckIn() {
 
   const confirmScannedPass = async () => {
     if (!scannedMember) return
+    const code = memberCode(scannedMember.member_no)
+    const nowLabel = fmtTime(new Date().toISOString())
     setPending(scannedMember.id)
     try {
       if (scannedOpen) {
         await checkOut.mutateAsync(scannedOpen.id)
         toast.success(`${scannedMember.full_name} checked out via QR`)
+        setPassDoneAlert({
+          tone: 'success',
+          action: 'checkout',
+          title: 'Check-out Done',
+          memberName: scannedMember.full_name,
+          memberCode: code,
+          detail: `${scannedMember.full_name} has been checked out.`,
+          at: nowLabel,
+        })
       } else {
-        await doIn(scannedMember)
+        const ok = await doIn(scannedMember)
+        if (ok) {
+          setPassDoneAlert({
+            tone:
+              scannedMember.status === 'expired' || scannedMember.status === 'new' || scannedMember.overdue_amount > 0
+                ? 'warning'
+                : 'success',
+            action: 'checkin',
+            title: 'Check-in Done',
+            memberName: scannedMember.full_name,
+            memberCode: code,
+            detail:
+              scannedMember.status === 'expired' || scannedMember.status === 'new'
+                ? `Checked in — plan is ${scannedMember.status === 'new' ? 'not started' : 'expired'}.`
+                : scannedMember.overdue_amount > 0
+                  ? `Checked in — ${inr(scannedMember.overdue_amount)} overdue.`
+                  : `${scannedMember.full_name} checked in successfully.`,
+            at: nowLabel,
+          })
+        }
       }
       clearScanParam()
     } catch (e) {
@@ -769,16 +911,29 @@ export default function CheckIn() {
     }
   }
 
-  const handleQrRaw = async (raw: string) => {
-    if (scanBusyRef.current) return
+  const handleQrRaw = async (raw: string): Promise<QrScanFeedback | null> => {
+    if (scanBusyRef.current) return null
+    const nowLabel = fmtTime(new Date().toISOString())
     const parsed = parseMemberQrPayload(raw)
     if (!parsed) {
       toast.error('Unrecognized QR code or member number')
-      return
+      return {
+        tone: 'error',
+        action: 'error',
+        title: 'Invalid QR Code',
+        detail: 'Unrecognized QR code or member number.',
+        at: nowLabel,
+      }
     }
     if (parsed.clubSlug && parsed.clubSlug !== slug) {
       toast.error('This QR pass belongs to another club')
-      return
+      return {
+        tone: 'error',
+        action: 'error',
+        title: 'Wrong Club Pass',
+        detail: `This QR pass belongs to another club (${parsed.clubSlug}).`,
+        at: nowLabel,
+      }
     }
     const match = (members.data ?? []).find(
       (m) =>
@@ -788,19 +943,87 @@ export default function CheckIn() {
     )
     if (!match) {
       toast.error(`Member ${parsed.code} not found in active roll`)
-      return
+      return {
+        tone: 'error',
+        action: 'error',
+        title: 'Member Not Found',
+        memberCode: parsed.code,
+        detail: `Member ${parsed.code} was not found in the active roll.`,
+        at: nowLabel,
+      }
     }
+    const code = memberCode(match.member_no)
     scanBusyRef.current = true
     try {
       const existingOpen = openMap.get(match.id)
       if (existingOpen) {
         await checkOut.mutateAsync(existingOpen.id)
         toast.success(`${match.full_name} checked out via QR`)
-      } else {
-        await doIn(match)
+        return {
+          tone: 'success',
+          action: 'checkout',
+          title: 'Check-out Done',
+          memberName: match.full_name,
+          memberCode: code,
+          detail: `${match.full_name} has been checked out.`,
+          at: nowLabel,
+        }
+      }
+      const ok = await doIn(match)
+      if (!ok) {
+        return {
+          tone: 'error',
+          action: 'error',
+          title: 'Check-in Failed',
+          memberName: match.full_name,
+          memberCode: code,
+          detail: 'Could not complete check-in. Please try again.',
+          at: nowLabel,
+        }
+      }
+      if (match.status === 'expired' || match.status === 'new') {
+        return {
+          tone: 'warning',
+          action: 'checkin',
+          title: 'Check-in Done (Plan Alert)',
+          memberName: match.full_name,
+          memberCode: code,
+          detail: `Checked in — plan is ${match.status === 'new' ? 'not started' : 'expired'}.`,
+          at: nowLabel,
+        }
+      }
+      if (match.overdue_amount > 0) {
+        return {
+          tone: 'warning',
+          action: 'checkin',
+          title: 'Check-in Done (Dues Pending)',
+          memberName: match.full_name,
+          memberCode: code,
+          detail: `Checked in — ${inr(match.overdue_amount)} overdue.`,
+          at: nowLabel,
+        }
+      }
+      return {
+        tone: 'success',
+        action: 'checkin',
+        title: 'Check-in Done',
+        memberName: match.full_name,
+        memberCode: code,
+        detail: `${match.full_name} checked in successfully.`,
+        at: nowLabel,
       }
     } catch (e) {
-      toast.error((e as Error).message)
+      const message = (e as Error).message
+      toast.error(message)
+      return {
+        tone: 'error',
+        action: 'error',
+        title: 'Check-in Failed',
+        memberName: match.full_name,
+        memberCode: code,
+        detail: message,
+        at: nowLabel,
+      }
     } finally {
       scanBusyRef.current = false
     }
@@ -829,6 +1052,55 @@ export default function CheckIn() {
           />
         }
       />
+
+      {!scanParam && passDoneAlert && (
+        <section
+          role="alert"
+          className={cn(
+            'panel mb-3.5 flex flex-col gap-3 p-3.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:p-4',
+            passDoneAlert.tone === 'success' && 'border-lime/50 bg-lime/10',
+            passDoneAlert.tone === 'warning' && 'border-amber/50 bg-amber/10',
+          )}
+        >
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className={cn(
+                'grid size-10 shrink-0 place-items-center rounded-xl border',
+                passDoneAlert.tone === 'success' && 'border-lime/40 bg-lime/15 text-lime',
+                passDoneAlert.tone === 'warning' && 'border-amber/40 bg-amber/15 text-amber',
+              )}
+            >
+              {passDoneAlert.tone === 'success' ? (
+                <Check className="size-5" />
+              ) : (
+                <AlertTriangle className="size-5" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    'font-display text-base font-bold tracking-wide uppercase',
+                    passDoneAlert.tone === 'success' ? 'text-lime' : 'text-amber',
+                  )}
+                >
+                  {passDoneAlert.title}
+                </span>
+                {passDoneAlert.memberCode && (
+                  <span className="rounded-md border border-line bg-ink/60 px-2 py-0.5 font-mono text-[11px] text-silver">
+                    {passDoneAlert.memberCode}
+                  </span>
+                )}
+                <span className="font-mono text-[11px] text-dim">{passDoneAlert.at}</span>
+              </div>
+              <p className="mt-0.5 text-xs text-silver">{passDoneAlert.detail}</p>
+            </div>
+          </div>
+          <Button size="sm" variant="ghost" onClick={() => setPassDoneAlert(null)}>
+            Dismiss
+          </Button>
+        </section>
+      )}
 
       {scanParam && (
         <section className="panel mb-3.5 border-primary/50 bg-primary/[0.08] p-3.5 sm:mb-4 sm:p-4">
