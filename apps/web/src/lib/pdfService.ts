@@ -184,7 +184,7 @@ function drawQrOnCanvas(
   bg: string,
 ) {
   const matrix = generateQrMatrix(payload)
-  const quiet = 3
+  const quiet = 4
   const n = matrix.length
   const total = n + quiet * 2
   const cell = boxSize / total

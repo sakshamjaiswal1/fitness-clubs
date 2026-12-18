@@ -19,10 +19,12 @@ import {
   Square,
   Sun,
   Timer,
+  Upload,
   Users,
   UserX,
   X,
 } from 'lucide-react'
+import { slug } from '@clubs/api/src/supabase'
 import {
   formatClock12,
   getSessionShiftInfo,
@@ -251,79 +253,194 @@ function PeakHoursGrid() {
   )
 }
 
-type BarcodeDetectorCtor = new (opts?: { formats?: string[] }) => {
+type BarcodeDetectorInstance = {
   detect: (src: HTMLVideoElement) => Promise<{ rawValue?: string }[]>
+}
+
+type BarcodeDetectorCtor = {
+  new (opts?: { formats?: string[] }): BarcodeDetectorInstance
+  getSupportedFormats?: () => Promise<string[]>
 }
 
 function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
   const [camActive, setCamActive] = useState(false)
+  const [camStarting, setCamStarting] = useState(false)
   const [camError, setCamError] = useState('')
   const [manual, setManual] = useState('')
   const videoRef = useRef<HTMLVideoElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const rafRef = useRef<number | null>(null)
+  const aliveRef = useRef(false)
+  const onCodeRef = useRef(onCode)
+  useEffect(() => {
+    onCodeRef.current = onCode
+  }, [onCode])
   const lastScanRef = useRef<{ val: string; ts: number }>({ val: '', ts: 0 })
 
+  const emitCode = useCallback((raw: string) => {
+    const now = Date.now()
+    if (raw !== lastScanRef.current.val || now - lastScanRef.current.ts > 3500) {
+      lastScanRef.current = { val: raw, ts: now }
+      onCodeRef.current(raw)
+    }
+  }, [])
+
   const stopCamera = useCallback(() => {
+    aliveRef.current = false
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current)
+      rafRef.current = null
+    }
     const stream = videoRef.current?.srcObject as MediaStream | null
     stream?.getTracks().forEach((t) => t.stop())
     if (videoRef.current) videoRef.current.srcObject = null
     setCamActive(false)
+    setCamStarting(false)
   }, [])
 
   useEffect(() => () => stopCamera(), [stopCamera])
 
   const startCamera = async () => {
     setCamError('')
-    const Detector = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCamError('Camera API is unavailable on this browser. Use a USB QR/barcode gun or type the member code below.')
+      setCamError('Camera API is unavailable on this browser. Use Scan Photo, a USB scanner, or type the member code below.')
       return
     }
+    stopCamera()
+    setCamStarting(true)
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
-      if (!videoRef.current) {
+      let stream: MediaStream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        })
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      }
+      const video = videoRef.current
+      if (!video) {
         stream.getTracks().forEach((t) => t.stop())
+        setCamStarting(false)
         return
       }
-      videoRef.current.srcObject = stream
-      await videoRef.current.play()
+      video.srcObject = stream
       setCamActive(true)
+      await video.play()
+      setCamStarting(false)
 
-      if (!Detector) {
-        setCamError('Live QR auto-detect requires Chrome/Edge/Android WebView. You can scan with a USB scanner or enter code below.')
-        return
-      }
-      const detector = new Detector({ formats: ['qr_code'] })
-      let alive = true
-      const loop = async () => {
-        if (!alive || !videoRef.current || !videoRef.current.srcObject) return
-        try {
-          const hits = await detector.detect(videoRef.current)
-          const raw = hits[0]?.rawValue
-          if (raw) {
-            const now = Date.now()
-            if (raw !== lastScanRef.current.val || now - lastScanRef.current.ts > 3500) {
-              lastScanRef.current = { val: raw, ts: now }
-              onCode(raw)
+      // Lazy-load universal pure-JS decoder (works on iOS Safari, iPhone Chrome/Brave, macOS Safari, Firefox, Windows, Android)
+      const [{ default: jsQR }, nativeDetector] = await Promise.all([
+        import('jsqr'),
+        (async (): Promise<BarcodeDetectorInstance | null> => {
+          const Detector = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector
+          if (!Detector) return null
+          try {
+            const supported = Detector.getSupportedFormats ? await Detector.getSupportedFormats() : ['qr_code']
+            return supported.includes('qr_code') ? new Detector({ formats: ['qr_code'] }) : null
+          } catch {
+            return null
+          }
+        })(),
+      ])
+
+      if (!videoRef.current || videoRef.current.srcObject !== stream) return
+
+      let detector: BarcodeDetectorInstance | null = nativeDetector
+      const canvas = document.createElement('canvas')
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })
+
+      aliveRef.current = true
+      let lastTick = 0
+      const loop = async (ts: number) => {
+        if (!aliveRef.current || !videoRef.current || !videoRef.current.srcObject) return
+        const el = videoRef.current
+        if (ts - lastTick >= 120 && el.readyState >= 2 && el.videoWidth > 0 && el.videoHeight > 0) {
+          lastTick = ts
+          let raw: string | undefined
+          if (detector) {
+            try {
+              const hits = await detector.detect(el)
+              raw = hits[0]?.rawValue
+            } catch {
+              // Fall back seamlessly to jsQR if native BarcodeDetector fails on this platform
+              detector = null
             }
           }
-        } catch {
-          /* ignore single-frame decode errors */
+          if (!raw && ctx) {
+            const maxDim = 640
+            const scale = Math.min(1, maxDim / Math.max(el.videoWidth, el.videoHeight))
+            const w = Math.max(1, Math.round(el.videoWidth * scale))
+            const h = Math.max(1, Math.round(el.videoHeight * scale))
+            if (canvas.width !== w || canvas.height !== h) {
+              canvas.width = w
+              canvas.height = h
+            }
+            ctx.drawImage(el, 0, 0, w, h)
+            const img = ctx.getImageData(0, 0, w, h)
+            const hit = jsQR(img.data, w, h, { inversionAttempts: 'attemptBoth' })
+            if (hit?.data) raw = hit.data
+          }
+          if (raw) emitCode(raw)
         }
-        if (alive && videoRef.current?.srcObject) requestAnimationFrame(loop)
+        if (aliveRef.current && videoRef.current?.srcObject) {
+          rafRef.current = requestAnimationFrame(loop)
+        }
       }
-      requestAnimationFrame(loop)
+      rafRef.current = requestAnimationFrame(loop)
       stream.getVideoTracks()[0]?.addEventListener('ended', () => {
-        alive = false
+        stopCamera()
       })
     } catch {
-      setCamError('Camera permission denied or unavailable. Use manual code or USB scanner below.')
+      stopCamera()
+      setCamError('Camera permission denied or unavailable. Use Scan Photo, manual code, or USB scanner below.')
+    }
+  }
+
+  const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setCamError('')
+    try {
+      const { default: jsQR } = await import('jsqr')
+      const url = URL.createObjectURL(file)
+      try {
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image()
+          el.onload = () => resolve(el)
+          el.onerror = () => reject(new Error('Could not read image'))
+          el.src = url
+        })
+        const maxDim = 1280
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1))
+        const w = Math.max(1, Math.round(img.naturalWidth * scale))
+        const h = Math.max(1, Math.round(img.naturalHeight * scale))
+        const canvas = document.createElement('canvas')
+        canvas.width = w
+        canvas.height = h
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })
+        if (!ctx) throw new Error('Canvas unavailable')
+        ctx.drawImage(img, 0, 0, w, h)
+        const data = ctx.getImageData(0, 0, w, h)
+        const hit = jsQR(data.data, w, h, { inversionAttempts: 'attemptBoth' })
+        if (!hit?.data) {
+          setCamError('No QR code found in that image. Try cropping closer to the QR pass or use live camera.')
+          return
+        }
+        onCodeRef.current(hit.data)
+      } finally {
+        URL.revokeObjectURL(url)
+      }
+    } catch {
+      setCamError('Could not decode that image. Try another photo or enter the member code below.')
     }
   }
 
   const submitManual = (e: React.FormEvent) => {
     e.preventDefault()
     if (!manual.trim()) return
-    onCode(manual.trim())
+    onCodeRef.current(manual.trim())
     setManual('')
   }
 
@@ -331,34 +448,58 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => void }) {
     <section className="panel flex flex-col gap-4 p-4 sm:p-5">
       <SectionTitle
         action={
-          camActive ? (
-            <Button size="sm" variant="outline" onClick={stopCamera}>
-              <CameraOff className="size-4" /> Stop Camera
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handleImageFile}
+            />
+            <Button size="sm" variant="outline" onClick={() => fileInputRef.current?.click()}>
+              <Upload className="size-4" /> Scan Photo
             </Button>
-          ) : (
-            <Button size="sm" onClick={startCamera}>
-              <Camera className="size-4" /> Start Camera Scan
-            </Button>
-          )
+            {camActive ? (
+              <Button size="sm" variant="outline" onClick={stopCamera}>
+                <CameraOff className="size-4" /> Stop Camera
+              </Button>
+            ) : (
+              <Button size="sm" loading={camStarting} onClick={startCamera}>
+                <Camera className="size-4" /> Start Camera Scan
+              </Button>
+            )}
+          </div>
         }
       >
         QR Pass Scanner
       </SectionTitle>
 
-      <div className="relative overflow-hidden rounded-2xl border border-line-soft bg-ink/80">
+      <div className="relative h-64 overflow-hidden rounded-2xl border border-line-soft bg-ink/80">
         <video
           ref={videoRef}
           muted
           playsInline
-          className={cn('h-64 w-full object-cover', !camActive && 'hidden')}
+          autoPlay
+          className={cn(
+            'absolute inset-0 h-full w-full object-cover transition-opacity duration-200',
+            camActive ? 'opacity-100' : 'pointer-events-none opacity-0',
+          )}
         />
+        {camActive && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div className="relative size-44 rounded-2xl border-2 border-primary/80 shadow-[0_0_0_9999px_color-mix(in_srgb,var(--color-ink)_45%,transparent)]" />
+            <span className="absolute bottom-3 rounded-full border border-line bg-ink/80 px-3 py-1 font-mono text-[10.5px] tracking-wider text-lime uppercase">
+              Scanning live · align QR inside frame
+            </span>
+          </div>
+        )}
         {!camActive && (
-          <div className="flex h-52 flex-col items-center justify-center gap-3 p-4 text-center text-mute">
+          <div className="relative flex h-full flex-col items-center justify-center gap-3 p-4 text-center text-mute">
             <div className="grid size-14 place-items-center rounded-2xl border border-line bg-steel text-primary">
               <QrCode className="size-7" />
             </div>
             <p className="max-w-xs text-xs">
-              Point camera at a member&apos;s Digital QR Pass or focus the input below for a desk USB barcode scanner.
+              Start live camera scan on any phone or laptop, upload a pass photo, or focus the input below for a desk USB scanner.
             </p>
           </div>
         )}
@@ -585,10 +726,58 @@ export default function CheckIn() {
     }
   }
 
+  const scanBusyRef = useRef(false)
+
+  const scanParam = params.get('p') ?? params.get('scan')
+  const scannedQr = useMemo(() => (scanParam ? parseMemberQrPayload(scanParam) : null), [scanParam])
+  const scannedWrongClub = Boolean(scannedQr?.clubSlug && scannedQr.clubSlug !== slug)
+  const scannedMember = useMemo(() => {
+    if (!scannedQr || scannedWrongClub) return null
+    return (
+      (members.data ?? []).find(
+        (m) =>
+          !m.archived &&
+          memberCode(m.member_no) === scannedQr.code &&
+          (!scannedQr.idPrefix || m.id.toLowerCase().startsWith(scannedQr.idPrefix)),
+      ) ?? null
+    )
+  }, [members.data, scannedQr, scannedWrongClub])
+  const scannedOpen = scannedMember ? openMap.get(scannedMember.id) : undefined
+
+  const clearScanParam = () => {
+    const next = new URLSearchParams(params)
+    next.delete('p')
+    next.delete('scan')
+    setParams(next, { replace: true })
+  }
+
+  const confirmScannedPass = async () => {
+    if (!scannedMember) return
+    setPending(scannedMember.id)
+    try {
+      if (scannedOpen) {
+        await checkOut.mutateAsync(scannedOpen.id)
+        toast.success(`${scannedMember.full_name} checked out via QR`)
+      } else {
+        await doIn(scannedMember)
+      }
+      clearScanParam()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setPending(null)
+    }
+  }
+
   const handleQrRaw = async (raw: string) => {
+    if (scanBusyRef.current) return
     const parsed = parseMemberQrPayload(raw)
     if (!parsed) {
       toast.error('Unrecognized QR code or member number')
+      return
+    }
+    if (parsed.clubSlug && parsed.clubSlug !== slug) {
+      toast.error('This QR pass belongs to another club')
       return
     }
     const match = (members.data ?? []).find(
@@ -601,12 +790,19 @@ export default function CheckIn() {
       toast.error(`Member ${parsed.code} not found in active roll`)
       return
     }
-    const existingOpen = openMap.get(match.id)
-    if (existingOpen) {
-      await checkOut.mutateAsync(existingOpen.id)
-      toast.success(`${match.full_name} checked out via QR`)
-    } else {
-      await doIn(match)
+    scanBusyRef.current = true
+    try {
+      const existingOpen = openMap.get(match.id)
+      if (existingOpen) {
+        await checkOut.mutateAsync(existingOpen.id)
+        toast.success(`${match.full_name} checked out via QR`)
+      } else {
+        await doIn(match)
+      }
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      scanBusyRef.current = false
     }
   }
 
@@ -619,7 +815,12 @@ export default function CheckIn() {
           <GlideTabs
             size="sm"
             value={mode}
-            onChange={(id) => setParams(id === 'desk' ? {} : { m: id }, { replace: true })}
+            onChange={(id) => {
+              const next = new URLSearchParams(params)
+              if (id === 'desk') next.delete('m')
+              else next.set('m', id)
+              setParams(next, { replace: true })
+            }}
             items={[
               { id: 'desk', label: <><Search className="size-3.5" /><span>Desk Search</span></> },
               { id: 'qr', label: <><QrCode className="size-3.5" /><span>QR Scan</span></> },
@@ -628,6 +829,100 @@ export default function CheckIn() {
           />
         }
       />
+
+      {scanParam && (
+        <section className="panel mb-3.5 border-primary/50 bg-primary/[0.08] p-3.5 sm:mb-4 sm:p-4">
+          {members.isLoading || today.isLoading ? (
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-sm text-silver">
+                <QrCode className="size-4 text-primary" />
+                <span>Looking up scanned QR pass…</span>
+              </div>
+              <Button size="sm" variant="ghost" onClick={clearScanParam}>
+                Dismiss
+              </Button>
+            </div>
+          ) : !scannedQr ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm text-amber">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>Unrecognized QR pass payload.</span>
+              </div>
+              <Button size="sm" variant="ghost" onClick={clearScanParam}>
+                Dismiss
+              </Button>
+            </div>
+          ) : scannedWrongClub ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm text-amber">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>This QR pass belongs to a different club ({scannedQr.clubSlug}).</span>
+              </div>
+              <Button size="sm" variant="ghost" onClick={clearScanParam}>
+                Dismiss
+              </Button>
+            </div>
+          ) : !scannedMember ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-sm text-amber">
+                <AlertTriangle className="size-4 shrink-0" />
+                <span>Member {scannedQr.code} was not found in the active roll.</span>
+              </div>
+              <Button size="sm" variant="ghost" onClick={clearScanParam}>
+                Dismiss
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex min-w-0 items-center gap-3">
+                <PlateAvatar name={scannedMember.full_name} gender={scannedMember.gender} size={44} />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 font-mono text-[10.5px] tracking-wider text-primary uppercase">
+                      <QrCode className="size-3" /> QR Pass Ready
+                    </span>
+                    <span className="font-mono text-xs text-dim">{memberCode(scannedMember.member_no)}</span>
+                    <Stamp status={scannedMember.status === 'new' ? 'new' : scannedMember.status}>
+                      {scannedMember.status}
+                    </Stamp>
+                  </div>
+                  <div className="mt-0.5 truncate font-display text-lg font-bold tracking-wide text-white uppercase">
+                    {scannedMember.full_name}
+                  </div>
+                  <div className="text-xs text-mute">
+                    {scannedOpen
+                      ? `Currently on floor since ${fmtTime(scannedOpen.check_in)}`
+                      : scannedMember.overdue_amount > 0
+                        ? `Overdue balance: ${inr(scannedMember.overdue_amount)}`
+                        : scannedMember.plan_name || 'Ready for check-in'}
+                  </div>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button size="sm" variant="ghost" onClick={clearScanParam}>
+                  Dismiss
+                </Button>
+                <Button
+                  size="sm"
+                  loading={pending === scannedMember.id}
+                  onClick={confirmScannedPass}
+                  className="flex-1 sm:flex-none"
+                >
+                  {scannedOpen ? (
+                    <>
+                      <LogOut className="size-4" /> Check Out Now
+                    </>
+                  ) : (
+                    <>
+                      <DoorOpen className="size-4" /> Check In Now
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {mode !== 'peak' && (
         <ShiftPolicyStrip
