@@ -166,7 +166,7 @@ export function Dialog({
               </button>
             </RDialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5 sm:px-5 sm:py-4">{children}</div>
+          <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 py-3.5 sm:px-5 sm:py-4">{children}</div>
           {footer ? (
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line-soft bg-ink/40 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5 sm:py-3">
               {footer}
@@ -245,12 +245,12 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function SectionTitle({ children, action, className }: { children: ReactNode; action?: ReactNode; className?: string }) {
   return (
-    <div className={cn('flex min-w-0 items-center justify-between gap-3', className)}>
+    <div className={cn('flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2', className)}>
       <h2 className="flex min-w-0 items-center gap-2.5 truncate font-display text-[15px] font-semibold tracking-[0.1em] text-silver uppercase">
         <span className="h-3.5 w-1 shrink-0 rounded-full bg-primary" />
         <span className="truncate">{children}</span>
       </h2>
-      {action}
+      {action ? <div className="flex max-w-full min-w-0 shrink-0 items-center">{action}</div> : null}
     </div>
   )
 }

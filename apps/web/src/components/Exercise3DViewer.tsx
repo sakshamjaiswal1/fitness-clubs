@@ -552,7 +552,7 @@ export function Exercise3DViewer({
   return (
     <div
       className={cn(
-        'relative flex flex-col overflow-hidden rounded-2xl border border-line bg-ink/90',
+        'relative flex min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-ink/90',
         className,
       )}
     >
@@ -820,7 +820,7 @@ export function Exercise3DModal({
               <Eye className="size-3" /> Video + 3D
             </span>
           </div>
-          <div className="flex max-h-[260px] flex-col gap-1.5 overflow-y-auto pr-1 lg:max-h-[400px]">
+          <div className="flex max-h-[260px] flex-col gap-1.5 overflow-x-hidden overflow-y-auto pr-1 lg:max-h-[400px]">
             {safeList.map((ex, idx) => {
               const info = inferExerciseDetails(ex)
               const active = ex === selected

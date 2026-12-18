@@ -73,8 +73,8 @@ function ShiftPolicyStrip({
   const currentShift = useMemo(() => getSessionShiftInfo(new Date(now).toISOString(), policy), [now, policy])
 
   return (
-    <div className="panel mb-3.5 flex flex-col gap-2.5 px-3.5 py-2.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
-      <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:gap-3 sm:px-0">
+    <div className="panel mb-3.5 flex min-w-0 flex-col gap-2.5 overflow-hidden px-3.5 py-2.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
+      <div className="no-scrollbar -mx-1 flex touch-pan-x items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:gap-3 sm:px-0">
         <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-wider text-mute uppercase sm:text-[11px]">
           <Clock className="size-3.5 text-primary" />
           Auto Out · IST
@@ -205,12 +205,12 @@ function PeakHoursGrid() {
   if (!hourly.data?.length) return <Empty icon={<Flame className="size-5" />} label="Not enough check-in history yet" />
 
   return (
-    <section className="panel p-4 sm:p-5">
+    <section className="panel min-w-0 overflow-hidden p-4 sm:p-5">
       <SectionTitle action={<span className="label-caps">Last 90 days · IST</span>}>Peak Hours Occupancy</SectionTitle>
       <p className="mt-2 text-xs text-mute">
         Darker / glowing cells highlight rush hours so you can schedule floor trainers and maintenance smartly.
       </p>
-      <div className="mt-4 overflow-x-auto pb-2">
+      <div className="mt-4 touch-pan-x overflow-x-auto pb-2">
         <div className="min-w-[680px]">
           <div className="grid grid-cols-[44px_repeat(18,minmax(0,1fr))] gap-1">
             <div />
@@ -1553,7 +1553,7 @@ export default function CheckIn() {
               <>
                 <div className="my-4 h-px bg-line-soft" />
                 <div className="label-caps mb-2">Left today · {done.length}</div>
-                <div className="flex max-h-[320px] flex-col gap-0.5 overflow-y-auto">
+                <div className="flex max-h-[320px] flex-col gap-0.5 overflow-x-hidden overflow-y-auto">
                   {done.map((a) => (
                     <Link
                       key={a.id}

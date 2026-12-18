@@ -343,7 +343,7 @@ export function ProgramCard({
         </div>
 
         {/* Card Body */}
-        <div className="flex flex-1 flex-col gap-3.5 p-4 sm:p-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-3.5 p-3.5 sm:p-5">
           {summary && <p className="text-xs leading-relaxed text-mute">{summary}</p>}
 
           {/* Macro / Split KPI Dashboard Strip */}
@@ -418,11 +418,11 @@ export function ProgramCard({
           )}
 
           {/* Structured Meal / Day Schedule Grid */}
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-2 sm:grid-cols-2">
             {visibleBlocks.map((b, idx) => (
-              <div key={idx} className="flex flex-col gap-1.5 rounded-xl border border-line-soft bg-ink/60 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="text-xs font-semibold tracking-wider text-ember uppercase">{b.label}</span>
+              <div key={idx} className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-line-soft bg-ink/60 p-3">
+                <div className="flex min-w-0 flex-wrap items-center justify-between gap-1">
+                  <span className="min-w-0 break-words text-xs font-semibold tracking-wider text-ember uppercase">{b.label}</span>
                   {isDiet && b.kcal ? (
                     <span className="num rounded bg-coal px-1.5 py-0.5 font-mono text-[10px] text-lime">
                       {b.kcal} kcal · {b.protein_g ?? 0}g P
@@ -431,21 +431,21 @@ export function ProgramCard({
                     <span className="rounded bg-coal px-1.5 py-0.5 font-mono text-[10px] text-mute">{b.focus}</span>
                   ) : null}
                 </div>
-                {b.warmup && <div className="text-[11px] text-mute">Warm-up: {b.warmup}</div>}
-                <ul className="flex flex-col gap-1 text-[12px] leading-snug text-silver">
+                {b.warmup && <div className="break-words text-[11px] text-mute">Warm-up: {b.warmup}</div>}
+                <ul className="flex min-w-0 flex-col gap-1 text-[12px] leading-snug text-silver">
                   {(b.items ?? []).map((item, i) => (
-                    <li key={i}>
+                    <li key={i} className="min-w-0">
                       {isDiet ? (
-                        <span>• {item}</span>
+                        <span className="break-words">• {item}</span>
                       ) : (
                         <button
                           type="button"
                           onClick={() => open3dExercise(item)}
-                          className="group flex w-full cursor-pointer items-start gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-primary/15 hover:text-white"
+                          className="group flex w-full min-w-0 cursor-pointer items-start gap-1.5 rounded-md px-1 py-0.5 text-left transition-colors hover:bg-primary/15 hover:text-white"
                           title="Click to animate this exercise in 3D"
                         >
                           <Play className="mt-0.5 size-3 shrink-0 text-ember opacity-75 transition-opacity group-hover:opacity-100" />
-                          <span>{item}</span>
+                          <span className="min-w-0 break-words">{item}</span>
                         </button>
                       )}
                     </li>

@@ -442,7 +442,7 @@ export function GlideTabs<T extends string>({
       ref={containerRef}
       role="tablist"
       className={cn(
-        'no-scrollbar relative flex items-center gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1',
+        'no-scrollbar relative flex min-w-0 max-w-full touch-pan-x items-center gap-1 overflow-x-auto rounded-xl border border-line-soft bg-coal p-1',
         fullWidth ? 'w-full' : 'w-full sm:inline-flex sm:w-auto',
         className,
       )}
@@ -501,6 +501,25 @@ export function ShimmerBlock({ className }: { className?: string }) {
   )
 }
 
+function RevealSweep() {
+  const [done, setDone] = useState(false)
+  if (done) return null
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-[inherit]"
+    >
+      <motion.div
+        initial={{ x: '-100%', opacity: 0.9 }}
+        animate={{ x: '500%', opacity: 0 }}
+        transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+        onAnimationComplete={() => setDone(true)}
+        className="h-full w-24 bg-gradient-to-r from-transparent via-white/[0.14] to-transparent blur-[2px]"
+      />
+    </div>
+  )
+}
+
 export function SkeletonHandoff({
   loading,
   skeleton,
@@ -515,11 +534,12 @@ export function SkeletonHandoff({
   const reduce = useReducedMotion()
 
   return (
-    <div className={cn('relative', className)}>
+    <div className={cn('relative min-w-0 max-w-full', className)}>
       <AnimatePresence mode="wait" initial={false}>
         {loading ? (
           <motion.div
             key="skel"
+            className="min-w-0"
             initial={{ opacity: 0.7 }}
             animate={{ opacity: 1 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, transition: { duration: 0.16 } }}
@@ -529,7 +549,7 @@ export function SkeletonHandoff({
         ) : (
           <motion.div
             key="content"
-            className="relative"
+            className="relative min-w-0"
             initial={
               reduce
                 ? { opacity: 0 }
@@ -543,15 +563,7 @@ export function SkeletonHandoff({
             transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
           >
             {children}
-            {!reduce && (
-              <motion.div
-                aria-hidden="true"
-                initial={{ left: '-25%', opacity: 0.9 }}
-                animate={{ left: '115%', opacity: 0 }}
-                transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
-                className="pointer-events-none absolute inset-y-0 z-20 w-24 bg-gradient-to-r from-transparent via-white/[0.14] to-transparent blur-[2px]"
-              />
-            )}
+            {!reduce && <RevealSweep />}
           </motion.div>
         )}
       </AnimatePresence>
@@ -840,7 +852,7 @@ export function ExpandableSearch({
       layout={!reduce}
       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
       className={cn(
-        'relative flex h-11 items-center overflow-hidden rounded-xl border transition-colors',
+        'relative flex h-11 min-w-0 max-w-full items-center overflow-hidden rounded-xl border transition-colors',
         expanded
           ? 'w-full border-primary/55 bg-ink shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-primary)_10%,transparent)] sm:w-72'
           : 'w-11 border-line bg-ink/75 hover:border-hover-line',

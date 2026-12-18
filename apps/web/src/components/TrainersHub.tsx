@@ -384,10 +384,10 @@ export function TrainersHub({ lang, owner, createOpen, onCreateOpenChange }: Tra
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-4">
+    <div className="mt-4 flex min-w-0 flex-col gap-4">
       {/* Top Operations & DB Quota Control Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-line-soft bg-coal/80 p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-line-soft bg-coal/80 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <GlideTabs
             size="sm"
             value={shiftFilter}
@@ -492,7 +492,7 @@ export function TrainersHub({ lang, owner, createOpen, onCreateOpenChange }: Tra
                 : null
 
               return (
-                <article key={t.id} className="panel flex flex-col gap-3.5 p-4">
+                <article key={t.id} className="panel flex min-w-0 flex-col gap-3.5 overflow-hidden p-4">
                   {/* Card Header */}
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex min-w-0 items-start gap-3">

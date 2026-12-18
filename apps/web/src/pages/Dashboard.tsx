@@ -309,7 +309,7 @@ export default function Dashboard() {
 
         <section className="panel flex min-w-0 flex-col p-4 sm:p-5">
           <SectionTitle action={<span className="num font-mono text-[12px] text-amber">{stats.expiring.length}</span>}>Expiring</SectionTitle>
-          <div className="mt-2 -mx-2 flex max-h-[260px] min-h-0 flex-col overflow-y-auto">
+          <div className="mt-2 -mx-2 flex max-h-[260px] min-h-0 flex-col overflow-x-hidden overflow-y-auto">
             {stats.expiring.length === 0 ? (
               <Empty icon={<Hourglass className="size-5" />} label="Nothing expiring this week" />
             ) : (
@@ -342,7 +342,7 @@ export default function Dashboard() {
                 .sort((a, b) => a.due_date.localeCompare(b.due_date))
                 .slice(0, 6)
                 .map((d) => (
-                  <div key={d.id} className="flex min-h-14 min-w-0 items-center gap-2 rounded-xl px-2 py-2 hover:bg-white/[0.03]">
+                  <div key={d.id} className="flex min-h-14 min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl px-2 py-2 hover:bg-white/[0.03] sm:flex-nowrap">
                     <Link to={`/admin/members/${d.members.id}`} className="flex min-w-0 flex-1 items-center gap-3">
                       <PlateAvatar name={d.members.full_name} gender={d.members.gender} size={36} />
                       <div className="min-w-0 flex-1">
@@ -350,25 +350,27 @@ export default function Dashboard() {
                         <div className="truncate text-[12px] text-mute">{daysBetween(d.due_date, t)}d late<span className="hidden sm:inline"> · {d.plan_name}</span></div>
                       </div>
                     </Link>
-                    <span className="num shrink-0 font-mono text-[13.5px] text-ember">{inr(d.balance)}</span>
-                    <MessageButtons
-                      phone={d.members.phone}
-                      context="fee reminder"
-                      getText={(lang) =>
-                        feeReminderText({
-                          memberName: d.members.full_name,
-                          planName: d.plan_name,
-                          months: d.months,
-                          balance: d.balance,
-                          dueDate: d.due_date,
-                          feeStatus: d.fee_status,
-                          gymName: settings.data?.gym_name,
-                          upiId: settings.data?.upi_id,
-                          lang,
-                        })
-                      }
-                    />
-                    <Button size="sm" variant="subtle" onClick={() => setPayFor(d)}>Collect</Button>
+                    <div className="flex shrink-0 items-center gap-2 pl-[48px] sm:pl-0">
+                      <span className="num shrink-0 font-mono text-[13.5px] text-ember">{inr(d.balance)}</span>
+                      <MessageButtons
+                        phone={d.members.phone}
+                        context="fee reminder"
+                        getText={(lang) =>
+                          feeReminderText({
+                            memberName: d.members.full_name,
+                            planName: d.plan_name,
+                            months: d.months,
+                            balance: d.balance,
+                            dueDate: d.due_date,
+                            feeStatus: d.fee_status,
+                            gymName: settings.data?.gym_name,
+                            upiId: settings.data?.upi_id,
+                            lang,
+                          })
+                        }
+                      />
+                      <Button size="sm" variant="subtle" onClick={() => setPayFor(d)}>Collect</Button>
+                    </div>
                   </div>
                 ))
             )}
