@@ -73,7 +73,7 @@ function PlanRow({ plan }: { plan: Plan }) {
           onAction={async () => {
             if (localReview) {
               toast.info('Local review mode — database mutations are disabled')
-              return
+              throw new Error('Local review mode')
             }
             try {
               await save.mutateAsync({ id: plan.id, monthly_price: numericPrice, active })
@@ -177,7 +177,7 @@ function SettingsForm({ s }: { s: Settings }) {
   const submit = async () => {
     if (localReview) {
       toast.info('Local review mode — database mutations are disabled')
-      return
+      throw new Error('Local review mode')
     }
     const admFee = parseRupeeInt(form.admission_fee)
     const err =
@@ -192,7 +192,7 @@ function SettingsForm({ s }: { s: Settings }) {
       })
     if (err) {
       toast.error(err)
-      return
+      throw new Error(err)
     }
     try {
       await save.mutateAsync({
@@ -211,6 +211,7 @@ function SettingsForm({ s }: { s: Settings }) {
       toast.success('Settings saved')
     } catch (e) {
       toast.error((e as Error).message)
+      throw e
     }
   }
 
