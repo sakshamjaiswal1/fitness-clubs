@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Loader2,
   MessageCircle,
   PhoneCall,
   QrCode,
@@ -23,7 +24,7 @@ import {
   isValidUpiId,
 } from '@config/upi'
 import { QrCodeSvg } from '@/components/QrCodeSvg'
-import { fmtDate, inr } from '@/lib/format'
+import { fmtDate, inrExact, isValidIsoDate } from '@/lib/format'
 import { normalizePhone, whatsappHref } from '@/lib/messaging'
 import { downloadBlob, generateUpiQrPosterPng } from '@/lib/pdfService'
 
@@ -33,20 +34,23 @@ export default function PublicUpiPayPage() {
   const [copied, setCopied] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
-  const officialUpi = isValidUpiId(catalog.upiId) ? catalog.upiId.trim() : ''
-  const paramUpi = (searchParams.get('pa') || searchParams.get('vpa') || '').trim()
-  const upiId = officialUpi || (isValidUpiId(paramUpi) ? paramUpi : '')
+  // Security (fail-closed): NEVER accept payee UPI (`pa`/`vpa`) or payee name (`pn`) from URL params.
+  // Only render UPI payment actions once gym.catalog confirms this club's official saved UPI ID.
+  const officialUpi = catalog.loaded && isValidUpiId(catalog.upiId) ? catalog.upiId.trim() : ''
+  const upiId = officialUpi
   const verifiedClubUpi = Boolean(officialUpi)
 
   const clubName = catalog.site.name || client.name
-  const payeeName = officialUpi ? clubName : (searchParams.get('pn') || clubName).trim().slice(0, 60)
+  const payeeName = clubName
   const rawAmount = Number(searchParams.get('am') || searchParams.get('amount') || '0')
-  const amount = Number.isFinite(rawAmount) && rawAmount > 0 && rawAmount <= 1_000_000 ? rawAmount : 0
+  const roundedAmount = Number.isFinite(rawAmount) ? Math.round(rawAmount * 100) / 100 : 0
+  const amount = roundedAmount >= 0.01 && roundedAmount <= 1_000_000 ? roundedAmount : 0
   const refCode = (searchParams.get('ref') || searchParams.get('inv') || '').trim().slice(0, 35)
   const memberName = (searchParams.get('member') || searchParams.get('st') || '').trim().slice(0, 60)
   const memberIdCode = (searchParams.get('code') || '').trim().slice(0, 20)
   const planName = (searchParams.get('plan') || searchParams.get('head') || 'Gym Membership Fee').trim().slice(0, 60)
-  const dueDate = (searchParams.get('due') || '').trim().slice(0, 20)
+  const rawDueDate = (searchParams.get('due') || '').trim().slice(0, 20)
+  const dueDate = isValidIsoDate(rawDueDate) ? rawDueDate : ''
 
   const upiInput = useMemo(
     () => ({
@@ -77,7 +81,7 @@ export default function PublicUpiPayPage() {
       memberName ? `• Member: *${memberName}*${memberIdCode ? ` (${memberIdCode})` : ''}` : '',
       planName ? `• Plan: ${planName}` : '',
       refCode ? `• Ref: ${refCode}` : '',
-      amount > 0 ? `• Amount: *${inr(amount)}*` : '',
+      amount > 0 ? `• Amount: *${inrExact(amount)}*` : '',
       `Sharing my payment screenshot / UTR below.`,
     ]
       .filter(Boolean)
@@ -125,10 +129,12 @@ export default function PublicUpiPayPage() {
             <ArrowLeft className="size-3.5" />
             {client.shortName}
           </Link>
-          <span className="inline-flex items-center gap-1 rounded-full border border-lime/30 bg-lime/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-lime uppercase">
-            <ShieldCheck className="size-3" />
-            {verifiedClubUpi ? 'Verified Official UPI' : 'Direct UPI Pay'}
-          </span>
+          {verifiedClubUpi && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-lime/30 bg-lime/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-lime uppercase">
+              <ShieldCheck className="size-3" />
+              Verified Official UPI
+            </span>
+          )}
         </div>
 
         <article className="panel overflow-hidden border-line shadow-[0_28px_80px_-24px_color-mix(in_srgb,var(--color-black)_85%,transparent)]">
@@ -152,15 +158,27 @@ export default function PublicUpiPayPage() {
             </div>
           </header>
 
-          {!upiId ? (
+          {catalog.loading ? (
+            <div className="flex flex-col items-center justify-center gap-3 p-8 text-center" role="status">
+              <Loader2 className="size-7 animate-spin text-primary" />
+              <div className="space-y-1">
+                <h2 className="font-display text-lg font-semibold uppercase">Verifying Official Club UPI…</h2>
+                <p className="text-xs text-mute">Loading verified payment details for {clubName}.</p>
+              </div>
+            </div>
+          ) : !upiId ? (
             <div className="space-y-4 p-6 text-center">
               <div className="mx-auto grid size-14 place-items-center rounded-2xl border border-line bg-steel text-amber">
                 <QrCode className="size-7" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-semibold uppercase">UPI Desk Not Configured Yet</h2>
+                <h2 className="font-display text-xl font-semibold uppercase">
+                  {catalog.error ? 'Could Not Verify Official UPI' : 'UPI Desk Not Configured Yet'}
+                </h2>
                 <p className="text-xs leading-relaxed text-mute">
-                  Ask the club front desk to save their official UPI ID in Settings, or pay directly at reception.
+                  {catalog.error
+                    ? 'We could not load the verified club UPI ID right now. Refresh to retry or pay directly at reception.'
+                    : 'Ask the club front desk to save their official UPI ID in Settings, or pay directly at reception.'}
                 </p>
               </div>
               {clubPhoneDigits && (
@@ -180,7 +198,7 @@ export default function PublicUpiPayPage() {
                 <p className="label-caps text-accent-soft">{planName}</p>
                 {amount > 0 ? (
                   <p className="num mt-1 font-display text-[42px] leading-none font-bold tracking-tight text-white">
-                    {inr(amount)}
+                    {inrExact(amount)}
                   </p>
                 ) : (
                   <p className="mt-1 font-display text-2xl font-bold text-white uppercase">Enter Amount in UPI App</p>
@@ -201,7 +219,7 @@ export default function PublicUpiPayPage() {
                       Ref: <strong className="font-mono text-silver">{refCode}</strong>
                     </span>
                   )}
-                  {dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) && (
+                  {dueDate && (
                     <span>
                       Due: <strong className="text-amber">{fmtDate(dueDate, 'd MMM yyyy')}</strong>
                     </span>
@@ -216,7 +234,7 @@ export default function PublicUpiPayPage() {
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-accent-start to-primary-deep px-4 text-sm font-bold text-white shadow-[0_10px_28px_-8px_color-mix(in_srgb,var(--color-primary)_75%,transparent)] transition-[filter] hover:brightness-110"
                 >
                   <Smartphone className="size-4" />
-                  Pay {amount > 0 ? inr(amount) : 'Now'} via Any UPI App
+                  Pay {amount > 0 ? inrExact(amount) : 'Now'} via Any UPI App
                   <ExternalLink className="size-4 opacity-80" />
                 </a>
 

@@ -23,13 +23,18 @@ const PLATE_WIDTH: Record<PlateKg, number> = {
 
 export default function BarbellLab3D({ motion = true }: { motion?: boolean }) {
   const [targetKg, setTargetKg] = useState(100)
-  const [liftKg, setLiftKg] = useState(70)
-  const [reps, setReps] = useState(8)
+  const [liftInput, setLiftInput] = useState('70')
+  const [repsInput, setRepsInput] = useState('8')
   const [ready, setReady] = useState(false)
   const host = useRef<HTMLDivElement>(null)
   const platesRef = useRef<PlateKg[]>([])
   const rebuildRef = useRef<(() => void) | null>(null)
   const impulseRef = useRef(0)
+
+  const parsedLift = Number(liftInput)
+  const liftKg = Number.isFinite(parsedLift) && parsedLift >= 20 ? Math.min(320, parsedLift) : 20
+  const parsedReps = Number(repsInput)
+  const reps = Number.isFinite(parsedReps) && parsedReps >= 1 ? Math.min(20, Math.round(parsedReps)) : 1
 
   const load = useMemo(() => plateBreakdown(targetKg), [targetKg])
   const rm = useMemo(() => calculate1RM(liftKg, reps), [liftKg, reps])
@@ -264,6 +269,7 @@ export default function BarbellLab3D({ motion = true }: { motion?: boolean }) {
       disposed = true
       observer.disconnect()
       cleanup()
+      setReady(false)
     }
   }, [motion])
 
@@ -339,22 +345,32 @@ export default function BarbellLab3D({ motion = true }: { motion?: boolean }) {
           <label>
             <span>Weight lifted (kg)</span>
             <input
-              type="number"
-              min={20}
-              max={320}
-              step={2.5}
-              value={liftKg}
-              onChange={(e) => setLiftKg(Number(e.target.value) || 20)}
+              type="text"
+              inputMode="decimal"
+              value={liftInput}
+              onChange={(e) => {
+                const cleaned = e.target.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1')
+                setLiftInput(cleaned.slice(0, 6))
+              }}
+              onBlur={() => {
+                const n = Number(liftInput)
+                const clamped = Number.isFinite(n) && n > 0 ? Math.max(20, Math.min(320, n)) : 20
+                setLiftInput(String(clamped))
+              }}
             />
           </label>
           <label>
             <span>Reps completed</span>
             <input
-              type="number"
-              min={1}
-              max={20}
-              value={reps}
-              onChange={(e) => setReps(Number(e.target.value) || 1)}
+              type="text"
+              inputMode="numeric"
+              value={repsInput}
+              onChange={(e) => setRepsInput(e.target.value.replace(/\D/g, '').slice(0, 2))}
+              onBlur={() => {
+                const n = Number(repsInput)
+                const clamped = Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(20, Math.round(n))) : 1
+                setRepsInput(String(clamped))
+              }}
             />
           </label>
         </div>

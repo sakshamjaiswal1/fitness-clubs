@@ -222,7 +222,8 @@ export function searchIndianFoods(query: string, dietFilter: 'all' | DietType = 
 }
 
 export function scaleFoodToEntry(food: IndianFoodItem, slot: MealSlot, servings = 1): LoggedFoodEntry {
-  const qty = Math.max(0.25, Math.min(10, Math.round(servings * 4) / 4))
+  const safeServings = Number.isFinite(servings) && servings > 0 ? servings : 1
+  const qty = Math.max(0.25, Math.min(10, Math.round(safeServings * 4) / 4))
   return {
     id: `${food.id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     slot,
@@ -245,24 +246,26 @@ export interface MacroTotals {
 }
 
 export function sumLoggedFoods(entries: Pick<LoggedFoodEntry, 'kcal' | 'protein_g' | 'carbs_g' | 'fat_g'>[]): MacroTotals {
+  const safe = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0)
   return entries.reduce(
     (acc, item) => ({
-      kcal: acc.kcal + Math.round(item.kcal || 0),
-      protein_g: acc.protein_g + Math.round(item.protein_g || 0),
-      carbs_g: acc.carbs_g + Math.round(item.carbs_g || 0),
-      fat_g: acc.fat_g + Math.round(item.fat_g || 0),
+      kcal: acc.kcal + safe(item.kcal),
+      protein_g: acc.protein_g + safe(item.protein_g),
+      carbs_g: acc.carbs_g + safe(item.carbs_g),
+      fat_g: acc.fat_g + safe(item.fat_g),
     }),
     { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
   )
 }
 
 export function sumScheduleMacros(blocks: RichProgramBlock[]): MacroTotals {
+  const safe = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : 0)
   return blocks.reduce(
     (acc, b) => ({
-      kcal: acc.kcal + Math.round(b.kcal || 0),
-      protein_g: acc.protein_g + Math.round(b.protein_g || 0),
-      carbs_g: acc.carbs_g + Math.round(b.carbs_g || 0),
-      fat_g: acc.fat_g + Math.round(b.fat_g || 0),
+      kcal: acc.kcal + safe(b.kcal),
+      protein_g: acc.protein_g + safe(b.protein_g),
+      carbs_g: acc.carbs_g + safe(b.carbs_g),
+      fat_g: acc.fat_g + safe(b.fat_g),
     }),
     { kcal: 0, protein_g: 0, carbs_g: 0, fat_g: 0 },
   )
@@ -288,10 +291,10 @@ export interface NutritionTargetResult {
 }
 
 export function calculateDailyNutritionTargets(input: NutritionTargetInput): NutritionTargetResult {
-  const weight = Math.max(35, Math.min(200, input.weightKg || 70))
-  const height = Math.max(130, Math.min(220, input.heightCm || 170))
-  const age = Math.max(15, Math.min(80, input.age || 26))
-  const days = Math.max(1, Math.min(7, input.daysPerWeek || 4))
+  const weight = Math.max(35, Math.min(200, Number.isFinite(input.weightKg) && input.weightKg > 0 ? input.weightKg : 70))
+  const height = Math.max(130, Math.min(220, Number.isFinite(input.heightCm) && input.heightCm > 0 ? input.heightCm : 170))
+  const age = Math.max(15, Math.min(80, Number.isFinite(input.age) && input.age > 0 ? input.age : 26))
+  const days = Math.max(1, Math.min(7, Number.isFinite(input.daysPerWeek) && input.daysPerWeek > 0 ? input.daysPerWeek : 4))
 
   const bmr = Math.round(10 * weight + 6.25 * height - 5 * age + (input.sex === 'male' ? 5 : -161))
   const mult = days <= 2 ? 1.32 : days <= 4 ? 1.48 : 1.62
@@ -326,6 +329,6 @@ export function calculateDailyNutritionTargets(input: NutritionTargetInput): Nut
 }
 
 export function macroPct(actual: number, target: number): number {
-  if (!target || target <= 0) return 0
+  if (!Number.isFinite(actual) || !Number.isFinite(target) || target <= 0) return 0
   return Math.min(100, Math.max(0, Math.round((actual / target) * 100)))
 }

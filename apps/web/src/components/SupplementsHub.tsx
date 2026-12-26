@@ -338,9 +338,9 @@ export function SupplementsHub({
   }, [lang, settings?.gym_name])
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {/* Top Bar: Sub-view Switcher + Language + Custom Stack Builder */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <GlideTabs
           size="sm"
           value={section}

@@ -14,7 +14,7 @@ export interface UpiPaymentLinkInput {
 }
 
 export interface PublicUpiPayUrlInput {
-  upiId: string
+  upiId?: string
   payeeName?: string
   amount?: number
   refCode?: string
@@ -44,8 +44,9 @@ function buildUpiQuery({
   const params = new URLSearchParams()
   params.set('pa', cleanId)
   params.set('pn', cleanPayee)
-  if (typeof amount === 'number' && Number.isFinite(amount) && amount > 0) {
-    params.set('am', amount.toFixed(2))
+  const roundedAmount = typeof amount === 'number' && Number.isFinite(amount) ? Math.round(amount * 100) / 100 : 0
+  if (roundedAmount >= 0.01 && roundedAmount <= 1_000_000) {
+    params.set('am', roundedAmount.toFixed(2))
   }
   params.set('cu', currency || 'INR')
   if (note && note.trim()) {
@@ -87,19 +88,19 @@ export function buildPublicUpiPayUrl(input: PublicUpiPayUrlInput): string {
     origin = window.location.origin.replace(/\/+$/, '')
   }
 
+  // Security: never put payee UPI ID (`pa`) or payee name (`pn`) in public URL params.
+  // /pay-upi resolves the club's official UPI ID and club name exclusively from gym.catalog.
   const params = new URLSearchParams()
-  if (isValidUpiId(input.upiId)) {
-    params.set('pa', input.upiId.trim())
-  }
-  if (typeof input.amount === 'number' && Number.isFinite(input.amount) && input.amount > 0) {
-    params.set('am', Number.isInteger(input.amount) ? String(input.amount) : input.amount.toFixed(2))
+  const roundedAmount =
+    typeof input.amount === 'number' && Number.isFinite(input.amount) ? Math.round(input.amount * 100) / 100 : 0
+  if (roundedAmount >= 0.01 && roundedAmount <= 1_000_000) {
+    params.set('am', Number.isInteger(roundedAmount) ? String(roundedAmount) : roundedAmount.toFixed(2))
   }
   if (input.refCode?.trim()) params.set('ref', input.refCode.trim().slice(0, 35))
   if (input.memberName?.trim()) params.set('member', input.memberName.trim().slice(0, 60))
   if (input.memberCode?.trim()) params.set('code', input.memberCode.trim().slice(0, 20))
   if (input.planName?.trim()) params.set('plan', input.planName.trim().slice(0, 60))
   if (input.dueDate?.trim()) params.set('due', input.dueDate.trim().slice(0, 20))
-  if (input.payeeName?.trim()) params.set('pn', input.payeeName.trim().slice(0, 60))
 
   const qs = params.toString()
   return `${origin}/pay-upi${qs ? `?${qs}` : ''}`
@@ -471,14 +472,23 @@ export function generateQrMatrix(text: string): boolean[][] {
   return bestGrid
 }
 
+const SAFE_SVG_COLOR_RE = /^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]{3,20}|rgba?\([\d.,\s/%-]+\))$/
+
+function safeSvgColor(color: string | undefined, fallback: string): string {
+  const c = (color ?? '').trim()
+  return SAFE_SVG_COLOR_RE.test(c) ? c : fallback
+}
+
 export function generateQrSvg(
   text: string,
   options?: { fgColor?: string; bgColor?: string; sizePx?: number; quietZone?: number },
 ): string {
-  const fg = options?.fgColor ?? 'black'
-  const bg = options?.bgColor ?? 'white'
-  const sizePx = options?.sizePx ?? 200
-  const quiet = options?.quietZone ?? 4
+  const fg = safeSvgColor(options?.fgColor, 'black')
+  const bg = safeSvgColor(options?.bgColor, 'white')
+  const rawSize = options?.sizePx
+  const sizePx = typeof rawSize === 'number' && Number.isFinite(rawSize) ? Math.max(16, Math.min(4096, Math.round(rawSize))) : 200
+  const rawQuiet = options?.quietZone
+  const quiet = typeof rawQuiet === 'number' && Number.isFinite(rawQuiet) ? Math.max(0, Math.min(16, Math.round(rawQuiet))) : 4
   const matrix = generateQrMatrix(text)
   const n = matrix.length
   const total = n + quiet * 2

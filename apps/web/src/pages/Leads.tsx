@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Download, Phone, Plus, Sparkles, Trash2, UserCheck } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Dialog, Empty, Field, Input, NativeSelect, Skeleton, Stamp, Textarea } from '@/components/ui'
 import { ExpandableSearch, HoldToConfirmButton, MagneticButton, SkeletonHandoff } from '@/components/interactions'
@@ -197,7 +197,7 @@ export default function Leads() {
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <ExpandableSearch value={q} onChange={setQ} placeholder="Search name, phone or plan" className="lg:shrink-0" />
-        <div className="no-scrollbar -mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
+        <div className="no-scrollbar -mx-3 flex min-w-0 touch-pan-x gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
           {PIPELINE.map((p) => {
             const on = p.id === tab
             return (

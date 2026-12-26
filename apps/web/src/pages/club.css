@@ -860,6 +860,8 @@
   display: grid;
   grid-template-columns: 54% 46%;
   min-height: 100svh;
+  max-width: 100%;
+  overflow-x: clip;
 }
 .login-art {
   position: relative;
@@ -1859,6 +1861,7 @@
 .club-legal-tabs {
   position: static;
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 6px;
   padding: 5px;
@@ -1876,6 +1879,22 @@
   font-weight: 650;
   color: var(--soft);
   transition: background 0.2s, color 0.2s, opacity 0.2s;
+}
+@media (max-width: 520px) {
+  .club-header nav.club-legal-tabs,
+  .club-legal-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 4px;
+    padding: 4px;
+  }
+  .club nav.club-legal-tabs a {
+    justify-content: center;
+    padding: 8px 6px;
+    font-size: 12px;
+    text-align: center;
+  }
 }
 .club nav.club-legal-tabs a:not(.active):hover {
   color: var(--pen);

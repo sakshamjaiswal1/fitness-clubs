@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { CheckCheck, Download, Plus, Printer, QrCode, Receipt, Trash2, TrendingDown, Wallet } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Dialog, Empty, Field, Input, NativeSelect, PlateAvatar, Skeleton, Stamp } from '@/components/ui'
 import {
@@ -13,7 +13,7 @@ import {
   MagneticButton,
   SkeletonHandoff,
 } from '@/components/interactions'
-import { openReceipt, PaymentDialog } from '@/components/dialogs'
+import { PaymentDialog } from '@/components/dialogs'
 import { FeeUpiModal, type FeeUpiTarget } from '@/components/FeeUpiModal'
 import { MessageButtons } from '@/components/MessageButtons'
 import { downloadCsv } from '@/lib/export'
@@ -29,7 +29,7 @@ import {
   useSettings,
   type DueRow,
 } from '@/lib/queries'
-import { daysBetween, durationLabel, fmtDate, inr, memberCode, todayISO } from '@/lib/format'
+import { daysBetween, durationLabel, fmtDate, inr, memberCode, openReceipt, parseRupeeInt, sanitizeRupeeInput, todayISO } from '@/lib/format'
 import { validatePositiveInt, validateSafeText } from '@/lib/validation'
 import type { ExpenseCategory, ExpenseMethod } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -87,7 +87,9 @@ export default function Fees() {
   const live = (dues.data ?? []).filter((d) => !d.members.archived)
   const overdue = live.filter((d) => d.fee_status === 'overdue')
   const due = live.filter((d) => d.fee_status === 'due')
-  const monthTotal = collections.data?.[0]?.month === monthPrefix + '-01' ? collections.data[0].total : 0
+  const monthCol = collections.data?.[0]?.month === monthPrefix + '-01' ? collections.data[0] : null
+  const monthTotal = monthCol?.total ?? 0
+  const monthPaymentsCount = monthCol?.payments ?? 0
   const monthExp = monthlyExpenses.data?.[0]?.month === monthPrefix + '-01' ? monthlyExpenses.data[0].total : 0
   const netProfit = monthTotal - monthExp
 
@@ -123,7 +125,7 @@ export default function Fees() {
       ] as const)
 
   const submitExpense = async () => {
-    const amt = parseInt(expForm.amount.replace(/[^\d]/g, ''), 10) || 0
+    const amt = parseRupeeInt(expForm.amount)
     const title = expForm.title.trim()
     const err =
       (title.length < 2 ? 'Enter an expense description' : null) ??
@@ -223,7 +225,7 @@ export default function Fees() {
           label={`Collected · ${format(parseISO(t), 'MMM')}`}
           value={inr(monthTotal)}
           tone="text-lime"
-          sub={`${(payments.data ?? []).filter((p) => p.paid_on.slice(0, 7) === monthPrefix).length} payments`}
+          sub={`${monthPaymentsCount} payments`}
         />
         {owner && (
           <Total
@@ -491,9 +493,9 @@ export default function Fees() {
           </Field>
           <Field label="Amount ₹ *">
             <Input
-              inputMode="numeric"
+              inputMode="decimal"
               value={expForm.amount}
-              onChange={(e) => setExpForm((f) => ({ ...f, amount: e.target.value.replace(/[^\d]/g, '') }))}
+              onChange={(e) => setExpForm((f) => ({ ...f, amount: sanitizeRupeeInput(e.target.value) }))}
               className="num font-mono"
               placeholder="5000"
             />

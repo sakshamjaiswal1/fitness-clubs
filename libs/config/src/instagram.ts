@@ -54,6 +54,8 @@ export function formatReelDate(iso: string | null | undefined): string {
   if (!iso || !ISO_DATE_RE.test(iso)) return ''
   const [y, m, d] = iso.split('-').map(Number)
   if (!y || m < 1 || m > 12 || d < 1 || d > 31) return ''
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return ''
   return `${String(d).padStart(2, '0')} ${MONTH_NAMES[m - 1]} ${y}`
 }
 
@@ -128,12 +130,25 @@ export function canonicalInstagramReelUrl(raw: string | null | undefined): strin
   return `https://www.instagram.com/reel/${code}/`
 }
 
-export function isSafeMediaUrl(raw: string | null | undefined): boolean {
+export function isSafeMediaUrl(raw: string | null | undefined, kind: 'video' | 'poster' = 'poster'): boolean {
   const v = (raw ?? '').trim()
   if (!v) return true
   if (v.length > 500) return false
-  if (/[<>]|javascript:/i.test(v)) return false
-  return v.startsWith('https://') || v.startsWith('/')
+  if (/[<>\s]|javascript:/i.test(v)) return false
+  // Disallow protocol-relative URLs (//evil.example/...)
+  if (v.startsWith('//')) return false
+  if (v.startsWith('/')) return true
+  try {
+    const u = new URL(v)
+    if (u.protocol !== 'https:' || u.username || u.password) return false
+    if (kind === 'video') {
+      // Align with CSP media-src ('self' blob: https://*.supabase.co)
+      return /^[a-z0-9-]+\.supabase\.co$/i.test(u.hostname)
+    }
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function sanitizeClubReels(value: unknown): ClubReel[] {
@@ -155,7 +170,7 @@ export function sanitizeClubReels(value: unknown): ClubReel[] {
     const hidden = typeof r.hidden === 'boolean' ? r.hidden : undefined
     if (!id) continue
     if (!videoUrl && !instagramUrl) continue
-    if (!isSafeMediaUrl(videoUrl) || !isSafeMediaUrl(posterUrl)) continue
+    if (!isSafeMediaUrl(videoUrl, 'video') || !isSafeMediaUrl(posterUrl, 'poster')) continue
     const clean: ClubReel = { id, title }
     if (tag) clean.tag = tag
     if (postedOn) clean.postedOn = postedOn

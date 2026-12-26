@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { ChefHat, Dumbbell, Flame, Pill, Plus, Salad, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import { DB_LIMITS, getQuotaStatus, memberPlanLimitForKind, templateLimitForKind } from '@config/dbLimits'
 import { DIET_TYPE_LABELS, sumScheduleMacros } from '@config/nutritionEngine'
 import { Button, Dialog, Empty, Field, Input, NativeSelect, SectionTitle, Skeleton } from '@/components/ui'

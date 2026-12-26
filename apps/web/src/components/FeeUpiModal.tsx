@@ -16,13 +16,13 @@ import {
   Smartphone,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import { buildPublicUpiPayUrl, buildUpiDeepLink, isValidUpiId } from '@config/upi'
 import { Button, Dialog, Field, Input } from '@/components/ui'
 import { LangPicker } from '@/components/MessageButtons'
 import { QrCodeSvg } from '@/components/QrCodeSvg'
 import { useSaveSettings, useSettings } from '@/lib/queries'
-import { fmtDate, inr, memberCode as fmtMemberCode } from '@/lib/format'
+import { fmtDate, inr, memberCode as fmtMemberCode, parseRupeeInt, sanitizeRupeeInput } from '@/lib/format'
 import {
   feeReminderText,
   getSavedMessageLang,
@@ -74,7 +74,7 @@ function FeeUpiModalContent({
   const saveSettings = useSaveSettings()
 
   const defaultUpi = (settings?.upi_id ?? '').trim()
-  const [upiInput, setUpiInput] = useState(defaultUpi)
+  const [upiDraft, setUpiDraft] = useState<string | null>(null)
   const [phoneInput, setPhoneInput] = useState(target.memberPhone ?? '')
   const [customName, setCustomName] = useState(target.memberName)
   const [customPlan, setCustomPlan] = useState(target.planName)
@@ -84,14 +84,16 @@ function FeeUpiModalContent({
   const [busyAction, setBusyAction] = useState<'view' | 'pdf' | 'share' | 'qr' | null>(null)
 
   const clubName = settings?.gym_name?.trim() || client.name
-  const effectiveUpi = upiInput.trim()
+  const upiInput = owner ? (upiDraft ?? defaultUpi) : defaultUpi
+  const effectiveUpi = owner ? upiInput.trim() : defaultUpi
   const upiValid = isValidUpiId(effectiveUpi)
+  const defaultUpiValid = isValidUpiId(defaultUpi)
   const isQuick = target.mode === 'quick'
 
   const effectiveName = isQuick ? customName.trim() || 'Member' : target.memberName
   const effectivePlan = isQuick ? customPlan.trim() || 'Membership Fee' : target.planName
   const effectiveBalance = isQuick
-    ? Math.max(0, parseInt(customAmount.replace(/[^\d]/g, ''), 10) || 0)
+    ? parseRupeeInt(customAmount)
     : target.balance
   const effectiveTotal = isQuick ? effectiveBalance : target.total
   const effectivePaid = isQuick ? 0 : target.paid
@@ -110,10 +112,8 @@ function FeeUpiModalContent({
   }, [clubName, effectiveBalance, effectiveName, effectiveUpi, target.refCode, upiValid])
 
   const payPageUrl = useMemo(() => {
-    if (!upiValid) return ''
+    if (!defaultUpiValid) return ''
     return buildPublicUpiPayUrl({
-      upiId: effectiveUpi,
-      payeeName: clubName,
       amount: effectiveBalance > 0 ? effectiveBalance : undefined,
       refCode: target.refCode,
       memberName: effectiveName,
@@ -121,7 +121,7 @@ function FeeUpiModalContent({
       planName: effectivePlan,
       dueDate: target.dueDate,
     })
-  }, [clubName, code, effectiveBalance, effectiveName, effectivePlan, effectiveUpi, target.dueDate, target.refCode, upiValid])
+  }, [code, defaultUpiValid, effectiveBalance, effectiveName, effectivePlan, target.dueDate, target.refCode])
 
   const messageText = useMemo(
     () =>
@@ -313,9 +313,9 @@ function FeeUpiModalContent({
               </Field>
               <Field label="Amount ₹">
                 <Input
-                  inputMode="numeric"
+                  inputMode="decimal"
                   value={customAmount}
-                  onChange={(e) => setCustomAmount(e.target.value.replace(/[^\d]/g, ''))}
+                  onChange={(e) => setCustomAmount(sanitizeRupeeInput(e.target.value))}
                   placeholder="1500"
                   className="num font-mono"
                 />
@@ -328,11 +328,25 @@ function FeeUpiModalContent({
               <Field label="Club UPI ID">
                 <Input
                   value={upiInput}
-                  onChange={(e) => setUpiInput(e.target.value)}
-                  placeholder="club@upi"
+                  readOnly={!owner}
+                  disabled={!owner}
+                  onChange={(e) => {
+                    if (owner) setUpiDraft(e.target.value)
+                  }}
+                  placeholder={owner ? 'club@upi' : 'Ask owner to configure UPI ID in Settings'}
                   className="font-mono"
                 />
               </Field>
+              {!owner && (
+                <p className="mt-1 text-[11px] text-dim">
+                  Locked to the club&apos;s verified UPI ID. Only the owner can update it in Settings.
+                </p>
+              )}
+              {owner && upiValid && effectiveUpi !== defaultUpi && (
+                <p className="mt-1 text-[11px] text-amber">
+                  Unsaved UPI ID applies to QR/PDF only. Click &ldquo;Save default&rdquo; to update public /pay-upi links.
+                </p>
+              )}
               <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -444,7 +458,7 @@ function FeeUpiModalContent({
             {copiedKey === 'msg' ? 'Copied' : 'Copy text'}
           </button>
         </div>
-        <pre className="max-h-44 overflow-y-auto rounded-lg border border-line-soft bg-coal/80 p-3 font-sans text-xs leading-relaxed whitespace-pre-wrap text-silver">
+        <pre className="max-h-44 overflow-x-hidden overflow-y-auto rounded-lg border border-line-soft bg-coal/80 p-3 font-sans text-xs leading-relaxed break-words whitespace-pre-wrap text-silver">
           {messageText}
         </pre>
       </div>

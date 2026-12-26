@@ -49,7 +49,7 @@ function parseToken(candidate: string): ParsedMemberQr | null {
   return null
 }
 
-export function parseMemberQrPayload(raw: string): ParsedMemberQr | null {
+export function parseMemberQrPayload(raw: string, expectedOrigin?: string): ParsedMemberQr | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
 
@@ -59,6 +59,12 @@ export function parseMemberQrPayload(raw: string): ParsedMemberQr | null {
   if (/^https?:\/\//i.test(trimmed)) {
     try {
       const url = new URL(trimmed)
+      const originRaw =
+        expectedOrigin ?? (typeof window !== 'undefined' && /^https?:\/\//i.test(window.location.origin) ? window.location.origin : '')
+      if (!originRaw) return null
+      const allowedOrigin = new URL(originRaw).origin
+      if (url.origin !== allowedOrigin) return null
+      if (url.pathname !== '/admin/check-in') return null
       const param = url.searchParams.get('p') ?? url.searchParams.get('scan') ?? url.searchParams.get('code')
       if (param) return parseToken(param)
     } catch {

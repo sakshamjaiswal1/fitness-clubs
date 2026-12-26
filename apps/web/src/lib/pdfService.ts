@@ -23,7 +23,7 @@ import {
   type SupplementGuide,
   type SupplementStack,
 } from '@config/supplementLibrary'
-import { durationLabel, fmtDate, fmtDateTime, inr, memberCode } from './format'
+import { durationLabel, fmtDate, fmtDateTime, inr, inrExact, memberCode } from './format'
 import type { MessageLang, Trainer } from './types'
 
 const SANS_FONT = '"Noto Sans Devanagari", "Kohinoor Devanagari", Inter, system-ui, sans-serif'
@@ -276,6 +276,8 @@ export interface FeeChallanPdfInput {
   total: number
   paid: number
   balance: number
+  /** Optional live balance override for the embedded UPI QR/link (defaults to `balance`). */
+  upiAmount?: number
   feeStatus?: 'paid' | 'due' | 'overdue'
   refCode: string
   note?: string | null
@@ -460,24 +462,23 @@ export async function generateFeeChallanPdf(input: FeeChallanPdfInput): Promise<
     ry += rowH
   })
 
-  // UPI Payment QR Box (when balance > 0 and valid UPI)
+  // UPI Payment QR Box (gated on live upiAmount > 0 and valid UPI)
   const cleanUpi = (input.upiId ?? '').trim()
-  const showUpi = input.balance > 0 && isValidUpiId(cleanUpi)
+  const upiAmount = input.upiAmount !== undefined ? Math.max(input.upiAmount, 0) : Math.max(input.balance, 0)
+  const showUpi = upiAmount > 0 && isValidUpiId(cleanUpi)
   const upiBoxY = tableY + tableH + 34
 
   if (showUpi) {
     const upiUri = buildUpiDeepLink({
       upiId: cleanUpi,
       payeeName: clubName,
-      amount: input.balance,
+      amount: upiAmount,
       note: `${input.refCode} ${input.memberName}`,
       transactionRef: input.refCode,
       currency: 'INR',
     })
     const payUrl = buildPublicUpiPayUrl({
-      upiId: cleanUpi,
-      payeeName: clubName,
-      amount: input.balance,
+      amount: upiAmount,
       refCode: input.refCode,
       memberName: input.memberName,
       memberCode: code,
@@ -503,7 +504,7 @@ export async function generateFeeChallanPdf(input: FeeChallanPdfInput): Promise<
 
     ctx.fillStyle = pal.receiptInk
     ctx.font = '800 32px Inter, system-ui, sans-serif'
-    ctx.fillText(`Scan & Pay ${inr(input.balance)}`, tx, upiBoxY + 124)
+    ctx.fillText(`Scan & Pay ${inrExact(upiAmount)}`, tx, upiBoxY + 124)
 
     ctx.fillStyle = pal.receiptMuted
     ctx.font = '500 20px Inter, system-ui, sans-serif'
@@ -614,16 +615,19 @@ export interface ReceiptPdfInput {
   priorPaid: number
   amountPaid: number
   balanceAfter: number
+  /** Current live unpaid balance on the membership; gates the embedded Balance UPI QR. */
+  liveDue?: number
   note?: string | null
   issuedAt: string
 }
 
 /**
- * Generates a full-color A4 Official Payment Receipt PDF (with embedded UPI QR for any
- * remaining balance on part-paid receipts).
+ * Generates a full-color A4 Official Payment Receipt PDF (with embedded UPI QR only when
+ * liveDue > 0 on part-paid receipts).
  */
 export async function generateReceiptPdf(input: ReceiptPdfInput): Promise<{ blob: Blob; filename: string }> {
   const receiptCode = `${client.prefix}-${input.receiptNo}`
+  const liveUpiDue = input.liveDue !== undefined ? Math.max(input.liveDue, 0) : Math.max(input.balanceAfter, 0)
   const result = await generateFeeChallanPdf({
     gymName: input.gymName,
     gymAddress: input.gymAddress,
@@ -644,6 +648,7 @@ export async function generateReceiptPdf(input: ReceiptPdfInput): Promise<{ blob
     total: input.total,
     paid: input.priorPaid + input.amountPaid,
     balance: input.balanceAfter,
+    upiAmount: liveUpiDue,
     feeStatus: input.balanceAfter <= 0 ? 'paid' : 'due',
     refCode: receiptCode,
     note: [
@@ -687,10 +692,13 @@ export async function generateUpiQrPosterPng(input: UpiQrPosterInput): Promise<{
   const logoImg = await loadImage(`/${client.logo}`)
   const clubName = (input.gymName ?? '').trim() || client.name
   const clubPhone = (input.gymPhone ?? '').trim() || client.phoneDisplay
+  const roundedAmount =
+    typeof input.amount === 'number' && Number.isFinite(input.amount) ? Math.round(input.amount * 100) / 100 : 0
+  const validAmount = roundedAmount >= 0.01 && roundedAmount <= 1_000_000 ? roundedAmount : undefined
   const upiUri = buildUpiDeepLink({
     upiId: input.upiId.trim(),
     payeeName: clubName,
-    amount: input.amount && input.amount > 0 ? input.amount : undefined,
+    amount: validAmount,
     note: [input.refCode, input.memberName, input.planName].filter(Boolean).join(' ') || clubName,
     transactionRef: input.refCode,
     currency: 'INR',
@@ -739,10 +747,10 @@ export async function generateUpiQrPosterPng(input: UpiQrPosterInput): Promise<{
     350,
   )
 
-  if (input.amount && input.amount > 0) {
+  if (validAmount !== undefined) {
     ctx.fillStyle = pal.receiptInk
     ctx.font = '800 64px "JetBrains Mono", monospace'
-    ctx.fillText(inr(input.amount), W / 2, 428)
+    ctx.fillText(inrExact(validAmount), W / 2, 428)
   } else {
     ctx.fillStyle = pal.receiptInk
     ctx.font = '800 40px Inter, system-ui, sans-serif'

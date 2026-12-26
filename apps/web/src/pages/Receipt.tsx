@@ -41,15 +41,16 @@ export default function Receipt() {
   const ms = r.memberships
   const balanceAfter = Math.max(ms.total - r.priorPaid - r.amount, 0)
   const settled = balanceAfter === 0
+  const liveDue = Math.min(balanceAfter, Math.max(ms.balance, 0))
   const receiptCode = `${client.prefix}-${r.receipt_no}`
   const clubName = s?.gym_name?.trim() || client.name
   const clubUpi = (s?.upi_id ?? '').trim()
-  const showBalanceQr = !settled && isValidUpiId(clubUpi)
+  const showBalanceQr = liveDue > 0 && isValidUpiId(clubUpi)
   const balanceUpiUri = showBalanceQr
     ? buildUpiDeepLink({
         upiId: clubUpi,
         payeeName: clubName,
-        amount: balanceAfter,
+        amount: liveDue,
         note: `${receiptCode} ${r.members.full_name}`,
         transactionRef: receiptCode,
         currency: 'INR',
@@ -79,6 +80,7 @@ export default function Receipt() {
     priorPaid: r.priorPaid,
     amountPaid: r.amount,
     balanceAfter,
+    liveDue,
     note: r.note,
     issuedAt: r.created_at,
   })
@@ -123,7 +125,7 @@ export default function Receipt() {
           receiptCode,
           planName: `${ms.plan_name} (${durationLabel(ms.months)})`,
           amountPaid: r.amount,
-          balanceAfter,
+          balanceAfter: liveDue,
           method: r.method,
           paidOn: r.paid_on,
           gymName: clubName,
@@ -155,7 +157,7 @@ export default function Receipt() {
                 receiptCode,
                 planName: `${ms.plan_name} (${durationLabel(ms.months)})`,
                 amountPaid: r.amount,
-                balanceAfter,
+                balanceAfter: liveDue,
                 method: r.method,
                 paidOn: r.paid_on,
                 gymName: clubName,
@@ -258,12 +260,12 @@ export default function Receipt() {
           {showBalanceQr && (
             <div className="mt-4 flex items-center gap-3.5 rounded-lg border border-dashed border-receipt-line bg-receipt-paper/70 p-3">
               <div className="shrink-0 rounded-lg border border-receipt-border bg-white p-1">
-                <QrCodeSvg payload={balanceUpiUri} label={`UPI QR to pay remaining ${inr(balanceAfter)}`} className="size-24" />
+                <QrCodeSvg payload={balanceUpiUri} label={`UPI QR to pay remaining ${inr(liveDue)}`} className="size-24" />
               </div>
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1 font-display text-[11px] font-bold tracking-[0.14em] text-receipt-ink uppercase">
                   <QrCode className="size-3.5" />
-                  Pay Balance via UPI · {inr(balanceAfter)}
+                  Pay Balance via UPI · {inr(liveDue)}
                 </div>
                 <div className="mt-1 truncate font-mono text-[12px] font-semibold text-receipt-ink">{clubUpi}</div>
                 <div className="mt-0.5 text-[11px] text-receipt-muted">

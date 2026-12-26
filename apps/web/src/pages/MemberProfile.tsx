@@ -1,5 +1,5 @@
-import {useAuth} from '@clubs/auth/src/access'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAuth } from '@clubs/auth/src/context'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { toast } from 'sonner'
@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 import { Button, Dialog, Empty, PlateAvatar, SectionTitle, Skeleton, Stamp } from '@/components/ui'
 import { GlideTabs, HoldToConfirmButton, MagneticButton } from '@/components/interactions'
-import { MemberDialog, MembershipDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
+import { MemberDialog, MembershipDialog, PaymentDialog } from '@/components/dialogs'
 import { FeeUpiModal, type FeeUpiTarget } from '@/components/FeeUpiModal'
 import { FreezeDialog } from '@/components/FreezeDialog'
 import { MemberPassDialog } from '@/components/MemberPassDialog'
@@ -45,7 +45,7 @@ import {
   useMemberships,
   useSettings,
 } from '@/lib/queries'
-import { addDaysISO, daysBetween, durationLabel, fmtDate, fmtDateTime, fmtTime, inr, istDateOf, memberCode, todayISO } from '@/lib/format'
+import { addDaysISO, daysBetween, durationLabel, fmtDate, fmtDateTime, fmtTime, inr, istDateOf, memberCode, openReceipt, todayISO } from '@/lib/format'
 import type { MembershipStatus, Payment } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -57,7 +57,7 @@ function PlateRing({ start, end, daysLeft }: { start: string; end: string; daysL
   const c = 2 * Math.PI * r
   const color = daysLeft <= 0 ? 'var(--color-expired)' : left < 0.25 ? 'var(--color-amber)' : 'var(--color-lime)'
   return (
-    <div className="relative size-[124px] shrink-0">
+    <div className="relative size-[104px] shrink-0 sm:size-[124px]">
       <svg viewBox="0 0 120 120" className="size-full -rotate-90">
         <circle cx="60" cy="60" r="56" fill="var(--color-ink)" stroke="var(--color-line-soft)" strokeWidth="2" />
         <circle cx="60" cy="60" r={r} fill="none" stroke="var(--color-steel)" strokeWidth="9" />
@@ -130,9 +130,9 @@ function Heatmap({ dates }: { dates: Set<string> }) {
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (
-    <div className="min-w-0 rounded-xl bg-ink/60 px-3.5 py-3">
+    <div className="min-w-0 rounded-xl bg-ink/60 px-2.5 py-2.5 sm:px-3.5 sm:py-3">
       <div className="label-caps truncate">{label}</div>
-      <div className={cn('num mt-1 truncate font-mono text-[18px] text-white', tone)}>{value}</div>
+      <div className={cn('num mt-1 truncate font-mono text-[15px] text-white sm:text-[18px]', tone)}>{value}</div>
     </div>
   )
 }
@@ -164,12 +164,7 @@ export default function MemberProfile() {
   const [delFor, setDelFor] = useState<Payment | null>(null)
   const [delMemberOpen, setDelMemberOpen] = useState(false)
 
-  useEffect(() => {
-    if (params.get('start') === '1' && member.data) {
-      setPlanOpen(true)
-      setParams({}, { replace: true })
-    }
-  }, [params, member.data, setParams])
+  const startRequested = params.get('start') === '1' && Boolean(member.data)
 
   const m = member.data
   const list = memberships.data ?? []
@@ -263,32 +258,34 @@ export default function MemberProfile() {
               <CalendarPlus className="size-4" />
               {latest ? 'Renew' : 'Start plan'}
             </MagneticButton>
-            <Button variant="ghost" size="icon" onClick={() => setEditOpen(true)} aria-label="Edit">
-              <Pencil className="size-4" />
-            </Button>
-            {owner && <Button
-              variant="ghost"
-              size="icon"
-              aria-label={m.archived ? 'Restore' : 'Archive'}
-              title={m.archived ? 'Restore member' : 'Archive member'}
-              onClick={() =>
-                archive.mutateAsync({ id: m.id, archived: !m.archived }).then(() => toast.success(m.archived ? 'Member restored' : 'Member archived'))
-              }
-            >
-              {m.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
-            </Button>}
-            {owner && m.archived && (
-              <Button
+            <div className="col-span-2 flex items-center justify-end gap-1.5 sm:col-span-1 sm:contents">
+              <Button variant="ghost" size="icon" onClick={() => setEditOpen(true)} aria-label="Edit">
+                <Pencil className="size-4" />
+              </Button>
+              {owner && <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Delete member permanently"
-                title="Delete member permanently"
-                className="text-dim hover:text-ember"
-                onClick={() => setDelMemberOpen(true)}
+                aria-label={m.archived ? 'Restore' : 'Archive'}
+                title={m.archived ? 'Restore member' : 'Archive member'}
+                onClick={() =>
+                  archive.mutateAsync({ id: m.id, archived: !m.archived }).then(() => toast.success(m.archived ? 'Member restored' : 'Member archived'))
+                }
               >
-                <Trash2 className="size-4" />
-              </Button>
-            )}
+                {m.archived ? <ArchiveRestore className="size-4" /> : <Archive className="size-4" />}
+              </Button>}
+              {owner && m.archived && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Delete member permanently"
+                  title="Delete member permanently"
+                  className="text-dim hover:text-ember"
+                  onClick={() => setDelMemberOpen(true)}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </section>
@@ -323,7 +320,7 @@ export default function MemberProfile() {
           <SectionTitle>Current plan</SectionTitle>
           {current ? (
             <>
-              <div className="mt-4 flex items-center gap-5">
+              <div className="mt-4 flex items-center gap-3.5 sm:gap-5">
                 <PlateRing start={current.start_date} end={current.end_date} daysLeft={current.days_left} />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -410,7 +407,7 @@ export default function MemberProfile() {
                     {x.balance > 0 && <span>Due <span className="text-ember">{inr(x.balance)}</span></span>}
                     {x.discount > 0 && <span>Disc {inr(x.discount)}</span>}
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {x.validity !== 'expired' && !m.archived && (
                       <Button size="sm" variant="outline" onClick={() => setFreezeFor(x)}>
                         <Snowflake className="size-3.5" />
@@ -539,7 +536,16 @@ export default function MemberProfile() {
         gymName={settings.data?.gym_name}
       />
       <MemberDialog open={editOpen} onOpenChange={setEditOpen} member={m} />
-      <MembershipDialog open={planOpen} onOpenChange={setPlanOpen} member={m} latest={latest} isFirst={!latest} />
+      <MembershipDialog
+        open={planOpen || startRequested}
+        onOpenChange={(next) => {
+          setPlanOpen(next)
+          if (!next && params.get('start') === '1') setParams({}, { replace: true })
+        }}
+        member={m}
+        latest={latest}
+        isFirst={!latest}
+      />
       <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={m.full_name} memberPhone={m.phone} membership={payFor} />
       <FeeUpiModal target={upiFor} onClose={() => setUpiFor(null)} />
       <Dialog

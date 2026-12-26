@@ -56,8 +56,9 @@ export function validateShiftPolicy(policy: ShiftPolicy): string | null {
   return null
 }
 
-function extractIstParts(iso: string): { date: string; time: string } {
+function extractIstParts(iso: string): { date: string; time: string } | null {
   const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return null
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: IST_TZ,
     year: 'numeric',
@@ -93,7 +94,17 @@ export interface SessionShiftInfo {
  */
 export function getSessionShiftInfo(checkInIso: string, policy?: Partial<ShiftPolicy> | null): SessionShiftInfo {
   const resolved = resolveShiftPolicy(policy)
-  const { date, time } = extractIstParts(checkInIso)
+  const parts = extractIstParts(checkInIso)
+  if (!parts) {
+    return {
+      shift: 'evening',
+      label: 'Evening',
+      istDate: '',
+      autoCheckoutAt: '',
+      autoCheckoutLabel: formatClock12(resolved.close_time),
+    }
+  }
+  const { date, time } = parts
   const inSec = clockToSeconds(time)
   const cutSec = clockToSeconds(resolved.morning_cutoff)
   const closeSec = clockToSeconds(resolved.close_time)
@@ -139,5 +150,7 @@ export function isSessionPastAutoCheckout(
   nowMs = Date.now(),
 ): boolean {
   const info = getSessionShiftInfo(checkInIso, policy)
-  return nowMs >= new Date(info.autoCheckoutAt).getTime()
+  if (!info.autoCheckoutAt) return false
+  const targetMs = new Date(info.autoCheckoutAt).getTime()
+  return Number.isFinite(targetMs) && Number.isFinite(nowMs) && nowMs >= targetMs
 }

@@ -31,7 +31,7 @@ import {
   SquashToggle,
 } from '@/components/interactions'
 import { Button, Dialog, Empty, Field, Input, NativeSelect, Skeleton, Stamp, Textarea } from '@/components/ui'
-import { inr, memberCode } from '@/lib/format'
+import { inr, memberCode, parseRupeeInt, sanitizeRupeeInput } from '@/lib/format'
 import { trainerCardShareText, whatsappHref, whatsappShareHref } from '@/lib/messaging'
 import {
   downloadBlob,
@@ -279,7 +279,7 @@ export function TrainersHub({ lang, owner, createOpen, onCreateOpenChange }: Tra
       return
     }
     const expYears = Math.max(0, Math.min(40, Number(trForm.experience_years) || 0))
-    const ptFee = Math.max(0, Math.min(100000, Number(trForm.pt_monthly_fee) || 0))
+    const ptFee = Math.max(0, Math.min(100000, parseRupeeInt(trForm.pt_monthly_fee)))
     const maxClients = Math.max(1, Math.min(60, Number(trForm.max_pt_clients) || 15))
 
     try {
@@ -384,10 +384,10 @@ export function TrainersHub({ lang, owner, createOpen, onCreateOpenChange }: Tra
   }
 
   return (
-    <div className="mt-4 flex flex-col gap-4">
+    <div className="mt-4 flex min-w-0 flex-col gap-4">
       {/* Top Operations & DB Quota Control Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-line-soft bg-coal/80 p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-col gap-3 rounded-xl border border-line-soft bg-coal/80 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <GlideTabs
             size="sm"
             value={shiftFilter}
@@ -492,7 +492,7 @@ export function TrainersHub({ lang, owner, createOpen, onCreateOpenChange }: Tra
                 : null
 
               return (
-                <article key={t.id} className="panel flex flex-col gap-3.5 p-4">
+                <article key={t.id} className="panel flex min-w-0 flex-col gap-3.5 overflow-hidden p-4">
                   {/* Card Header */}
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex min-w-0 items-start gap-3">
@@ -816,9 +816,9 @@ export function TrainersHub({ lang, owner, createOpen, onCreateOpenChange }: Tra
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label={isHi ? 'मासिक PT शुल्क (₹)' : 'Monthly PT Fee (₹)'}>
               <Input
-                inputMode="numeric"
+                inputMode="decimal"
                 value={trForm.pt_monthly_fee}
-                onChange={(e) => setTrForm((f) => ({ ...f, pt_monthly_fee: e.target.value.replace(/[^\d]/g, '') }))}
+                onChange={(e) => setTrForm((f) => ({ ...f, pt_monthly_fee: sanitizeRupeeInput(e.target.value) }))}
                 placeholder="4000"
                 className="num font-mono"
               />

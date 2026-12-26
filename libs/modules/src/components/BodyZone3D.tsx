@@ -304,6 +304,7 @@ export default function BodyZone3D({
       disposed = true
       observer.disconnect()
       cleanup()
+      setReady(false)
     }
   }, [motion])
 

@@ -1,9 +1,9 @@
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { format, parseISO } from 'date-fns'
+import { SERIES } from '@/lib/chartTokens'
 import { addDaysISO, inr, inrCompact, todayISO } from '@/lib/format'
 import type { DailyVisits, MonthlyCollection } from '@/lib/types'
 
-export const SERIES = { cash: 'var(--color-accent-line)', upi: 'var(--color-chart-upi)', visits: 'var(--color-accent-line)' }
 const SURFACE = 'var(--color-coal)'
 const axis = { fill: 'var(--color-mute)', fontSize: 11, fontFamily: 'Inter Variable' }
 

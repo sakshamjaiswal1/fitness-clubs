@@ -100,7 +100,7 @@ export default function Members() {
           placeholder="Name, phone or member code"
           className="lg:shrink-0"
         />
-        <div className="no-scrollbar -mx-3 flex min-w-0 gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
+        <div className="no-scrollbar -mx-3 flex min-w-0 touch-pan-x gap-1.5 overflow-x-auto px-3 pb-1 lg:mx-0 lg:px-0 lg:pb-0">
           {filters.map((f) => {
             const on = f.id === filter
             return (

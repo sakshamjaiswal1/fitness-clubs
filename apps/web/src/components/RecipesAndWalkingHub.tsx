@@ -312,9 +312,9 @@ export function RecipesAndWalkingHub({
   }
 
   return (
-    <div className="flex flex-col gap-3.5 sm:gap-4">
+    <div className="flex min-w-0 flex-col gap-3.5 sm:gap-4">
       {/* Row 1: Glide Tab Switcher + Live English/Hindi Switcher */}
-      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <GlideTabs
           value={section}
           onChange={setSection}
@@ -359,7 +359,7 @@ export function RecipesAndWalkingHub({
 
       {/* Row 2 (Recipes): Clean Swipeable Diet Filter Pills (zero jagged select wrapping) */}
       {section === 'recipes' && (
-        <div className="no-scrollbar -mx-3 flex items-center gap-1.5 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
+        <div className="no-scrollbar -mx-3 flex touch-pan-x items-center gap-1.5 overflow-x-auto px-3 pb-0.5 sm:mx-0 sm:flex-wrap sm:px-0">
           {RECIPE_DIET_PILLS.map((pill) => {
             const active = dietFilter === pill.id
             return (
@@ -397,7 +397,7 @@ export function RecipesAndWalkingHub({
             const hiSteps = r.hindiSteps && r.hindiSteps.length > 0 ? r.hindiSteps : r.steps
             const hiTip = r.hindiCoachTip || r.coachTip
             return (
-              <article key={r.id} className="panel flex flex-col overflow-hidden">
+              <article key={r.id} className="panel flex min-w-0 flex-col overflow-hidden">
                 {/* Visual Photography Header */}
                 <div className="relative flex min-h-36 w-full flex-col justify-between gap-4 overflow-hidden border-b border-line-soft p-3 sm:min-h-40 sm:p-3.5">
                   <img

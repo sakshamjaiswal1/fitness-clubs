@@ -1,3 +1,4 @@
+import client from '#client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -73,8 +74,8 @@ function ShiftPolicyStrip({
   const currentShift = useMemo(() => getSessionShiftInfo(new Date(now).toISOString(), policy), [now, policy])
 
   return (
-    <div className="panel mb-3.5 flex flex-col gap-2.5 px-3.5 py-2.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
-      <div className="no-scrollbar -mx-1 flex items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:gap-3 sm:px-0">
+    <div className="panel mb-3.5 flex min-w-0 flex-col gap-2.5 overflow-hidden px-3.5 py-2.5 sm:mb-4 sm:flex-row sm:items-center sm:justify-between sm:px-4 sm:py-3">
+      <div className="no-scrollbar -mx-1 flex touch-pan-x items-center gap-2 overflow-x-auto px-1 sm:mx-0 sm:flex-wrap sm:gap-3 sm:px-0">
         <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[10.5px] font-medium tracking-wider text-mute uppercase sm:text-[11px]">
           <Clock className="size-3.5 text-primary" />
           Auto Out · IST
@@ -205,12 +206,12 @@ function PeakHoursGrid() {
   if (!hourly.data?.length) return <Empty icon={<Flame className="size-5" />} label="Not enough check-in history yet" />
 
   return (
-    <section className="panel p-4 sm:p-5">
+    <section className="panel min-w-0 overflow-hidden p-4 sm:p-5">
       <SectionTitle action={<span className="label-caps">Last 90 days · IST</span>}>Peak Hours Occupancy</SectionTitle>
       <p className="mt-2 text-xs text-mute">
         Darker / glowing cells highlight rush hours so you can schedule floor trainers and maintenance smartly.
       </p>
-      <div className="mt-4 overflow-x-auto pb-2">
+      <div className="mt-4 touch-pan-x overflow-x-auto pb-2">
         <div className="min-w-[680px]">
           <div className="grid grid-cols-[44px_repeat(18,minmax(0,1fr))] gap-1">
             <div />
@@ -283,12 +284,14 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
   const fileInputRef = useRef<HTMLInputElement>(null)
   const rafRef = useRef<number | null>(null)
   const aliveRef = useRef(false)
+  const camGenRef = useRef(0)
   const onCodeRef = useRef(onCode)
   useEffect(() => {
     onCodeRef.current = onCode
   }, [onCode])
 
   const stopCamera = useCallback(() => {
+    camGenRef.current += 1
     aliveRef.current = false
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current)
@@ -332,6 +335,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
       return
     }
     stopCamera()
+    const myGen = ++camGenRef.current
     setCamStarting(true)
     try {
       let stream: MediaStream
@@ -344,14 +348,18 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
       }
       const video = videoRef.current
-      if (!video) {
+      if (myGen !== camGenRef.current || !video) {
         stream.getTracks().forEach((t) => t.stop())
-        setCamStarting(false)
+        if (myGen === camGenRef.current) setCamStarting(false)
         return
       }
       video.srcObject = stream
       setCamActive(true)
       await video.play()
+      if (myGen !== camGenRef.current || videoRef.current?.srcObject !== stream) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
       setCamStarting(false)
 
       // Lazy-load universal pure-JS decoder (works on iOS Safari, iPhone Chrome/Brave, macOS Safari, Firefox, Windows, Android)
@@ -369,7 +377,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
         })(),
       ])
 
-      if (!videoRef.current || videoRef.current.srcObject !== stream) return
+      if (myGen !== camGenRef.current || !videoRef.current || videoRef.current.srcObject !== stream) return
 
       let detector: BarcodeDetectorInstance | null = nativeDetector
       const canvas = document.createElement('canvas')
@@ -421,8 +429,10 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
         stopCamera()
       })
     } catch {
-      stopCamera()
-      setCamError('Camera permission denied or unavailable. Use Scan Photo, manual code, or USB scanner below.')
+      if (myGen === camGenRef.current) {
+        stopCamera()
+        setCamError('Camera permission denied or unavailable. Use Scan Photo, manual code, or USB scanner below.')
+      }
     }
   }
 
@@ -621,7 +631,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
           autoFocus
           value={manual}
           onChange={(e) => setManual(e.target.value)}
-          placeholder="Scan QR payload or enter AF-0001 / TF-0001..."
+          placeholder={`Scan QR payload or enter ${client.prefix}-0001...`}
           className="font-mono"
         />
         <Button type="submit">Scan</Button>
@@ -1553,7 +1563,7 @@ export default function CheckIn() {
               <>
                 <div className="my-4 h-px bg-line-soft" />
                 <div className="label-caps mb-2">Left today · {done.length}</div>
-                <div className="flex max-h-[320px] flex-col gap-0.5 overflow-y-auto">
+                <div className="flex max-h-[320px] flex-col gap-0.5 overflow-x-hidden overflow-y-auto">
                   {done.map((a) => (
                     <Link
                       key={a.id}

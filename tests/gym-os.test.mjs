@@ -12,6 +12,7 @@ import {
   validateUpiId,
 } from '../apps/web/src/lib/validation.ts'
 import { calculate1RM, calculateFitnessProfile, plateBreakdown } from '../libs/config/src/fitnessMath.ts'
+import { parseRupeeInt, sanitizeRupeeInput } from '../libs/config/src/money.ts'
 import {
   DEFAULT_SHIFT_POLICY,
   formatClock12,
@@ -97,11 +98,15 @@ test('sanitizePayload strips prototype pollution keys recursively', () => {
   assert.equal(clean.nested.note, 'ok')
 })
 
-test('CSV export neutralizes formula injection prefixes', () => {
+test('CSV export neutralizes formula injection prefixes including CR/LF and leading spaces', () => {
   assert.equal(escapeCsvCell('=HYPERLINK("http://evil")'), `"'=HYPERLINK(""http://evil"")"`)
   assert.equal(escapeCsvCell('+1+2'), `'+1+2`)
   assert.equal(escapeCsvCell('-cmd'), `'-cmd`)
   assert.equal(escapeCsvCell('@SUM(A1)'), `'@SUM(A1)`)
+  assert.equal(escapeCsvCell('\r=SUM(1,1)'), `"'` + '\n' + `=SUM(1,1)"`)
+  assert.equal(escapeCsvCell('\n=SUM(1,1)'), `"'` + '\n' + `=SUM(1,1)"`)
+  assert.equal(escapeCsvCell(' =SUM(1,1)'), `"' =SUM(1,1)"`)
+  assert.equal(escapeCsvCell('\t+1'), `'\t+1`)
   assert.equal(escapeCsvCell('Rohan, Jr.'), '"Rohan, Jr."')
   const csv = buildCsv(['Name', 'Note'], [['Rohan', '=1+1']])
   assert(csv.startsWith('\uFEFFName,Note\nRohan,\'=1+1'))
@@ -127,6 +132,9 @@ test('validation supports Latin + Devanagari names, Indian phones, UPI, and XSS 
   assert.notEqual(validateFreezeDays(120), null)
 
   assert.notEqual(validateSafeText('<script>bad()</script>', 200), null)
+  assert.notEqual(validateSafeText('<img src=x onerror=alert(1)>', 200), null)
+  assert.notEqual(validateSafeText('<svg onload=alert(1)>', 200), null)
+  assert.equal(validateSafeText('Regular workout note: 3x10 bench press @ 60kg', 200), null)
   assert.equal(validateLeadPayload({ full_name: 'Priya Singh', phone: '9876543210' }), null)
 })
 
@@ -153,6 +161,20 @@ test('fitnessMath calculates Olympic plates, 1RM zones, BMI, and macros accurate
   const bulk = calculateFitnessProfile({ goal: 'muscle_gain', sex: 'female', age: 24, heightCm: 164, weightKg: 56, daysPerWeek: 5 })
   assert.equal(bulk.bmiBand, 'Healthy')
   assert(bulk.targetCalories > bulk.tdee)
+
+  // NaN / Infinity safety
+  assert.equal(plateBreakdown(Number.NaN).actualKg, 20)
+  const nanRm = calculate1RM(Number.NaN, Number.NaN)
+  assert(Number.isFinite(nanRm.oneRm) && nanRm.zones.every((z) => Number.isFinite(z.kg)))
+  const nanProf = calculateFitnessProfile({
+    goal: 'fat_loss',
+    sex: 'male',
+    age: Number.NaN,
+    heightCm: Number.NaN,
+    weightKg: Number.POSITIVE_INFINITY,
+    daysPerWeek: Number.NaN,
+  })
+  assert(Number.isFinite(nanProf.bmi) && Number.isFinite(nanProf.bmr) && Number.isFinite(nanProf.targetCalories))
 })
 
 function decodeMatrixWithJsQr(matrix, quiet = 4, scale = 4) {
@@ -193,14 +215,26 @@ test('QR encoder generates standards-compliant matrices and parses member payloa
     'https://tejaswinifitness.shiftold.in/',
   )
   assert.equal(passUrl, 'https://tejaswinifitness.shiftold.in/admin/check-in?p=tejaswini:TF-0015:da28e150')
-  assert.deepEqual(parseMemberQrPayload(passUrl), {
+  assert.deepEqual(parseMemberQrPayload(passUrl, 'https://tejaswinifitness.shiftold.in'), {
     clubSlug: 'tejaswini',
     code: 'TF-0015',
     idPrefix: 'da28e150',
   })
-  // Legacy ?scan=CLUBPASS:... links and compact tokens also parse cleanly
+  // Cross-origin URLs and wrong paths are rejected by the QR parser
+  assert.equal(parseMemberQrPayload(passUrl, 'https://allfitness.shiftold.in'), null)
+  assert.equal(
+    parseMemberQrPayload(
+      'https://tejaswinifitness.shiftold.in/pay-upi?p=tejaswini:TF-0015:da28e150',
+      'https://tejaswinifitness.shiftold.in',
+    ),
+    null,
+  )
+  // Legacy ?scan=CLUBPASS:... links on same origin also parse cleanly
   assert.deepEqual(
-    parseMemberQrPayload('https://allfitnessclub.in/admin/check-in?scan=CLUBPASS:all-fitness:AF-0042:12345678'),
+    parseMemberQrPayload(
+      'https://allfitnessclub.in/admin/check-in?scan=CLUBPASS:all-fitness:AF-0042:12345678',
+      'https://allfitnessclub.in',
+    ),
     { clubSlug: 'all-fitness', code: 'AF-0042', idPrefix: '12345678' },
   )
   // Without an HTTP(S) origin (Node / SSR), falls back to CLUBPASS payload
@@ -288,6 +322,11 @@ test('attendanceShift classifies IST morning/evening/late shifts and validates s
   assert.equal(late.shift, 'late')
   assert.equal(late.autoCheckoutAt, '2026-12-16T23:59:59+05:30')
 
+  // Invalid timestamps never throw RangeError
+  assert.equal(getSessionShiftInfo('').autoCheckoutAt, '')
+  assert.equal(getSessionShiftInfo('not-a-date').autoCheckoutAt, '')
+  assert.equal(isSessionPastAutoCheckout(''), false)
+
   // Validation
   assert.equal(validateShiftPolicy(DEFAULT_SHIFT_POLICY), null)
   assert.notEqual(validateShiftPolicy({ morning_cutoff: '12:00', morning_checkout: '12:00', close_time: '22:30' }), null)
@@ -332,6 +371,10 @@ test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work f
   assert(payUrl.startsWith('https://tejaswini.shiftold.in/pay-upi?'))
   assert(payUrl.includes('am=2400'))
   assert(payUrl.includes('member=Ananya+Joshi'))
+  // P0-1: /pay-upi URLs must never embed spoofable pa/pn query parameters
+  assert.equal(payUrl.includes('pa='), false)
+  assert.equal(payUrl.includes('pn='), false)
+  assert.equal(payUrl.includes('vpa='), false)
 
   // Long UPI URI (~160 bytes) uses Version 8..10 cleanly without truncating or throwing
   const longUpi = buildUpiDeepLink({
@@ -347,9 +390,20 @@ test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work f
   assert.equal(longMat[0][0], true)
   assert.equal(longMat[longMat.length - 8][8], true)
 
+  // Sub-paise amounts (< 0.01) must never emit am=0.00
+  const tinyUpi = buildUpiDeepLink({ upiId: 'a@icici', payeeName: 'Gym', amount: 0.001 })
+  assert.equal(tinyUpi.includes('am='), false)
+  assert.equal(buildPublicUpiPayUrl({ amount: 0.001, baseOrigin: 'https://tejaswini.shiftold.in' }).includes('am='), false)
+  assert(buildUpiDeepLink({ upiId: 'a@icici', payeeName: 'Gym', amount: 499.5 }).includes('am=499.50'))
+
   const svg = generateQrSvg(upi, { sizePx: 220 })
   assert(svg.startsWith('<svg '))
   assert(svg.includes('width="220"'))
+  // Unsafe SVG color attributes are rejected and fall back safely
+  const safeSvg = generateQrSvg(upi, { fgColor: '" onload="alert(1)', bgColor: '"><script>' })
+  assert.equal(safeSvg.includes('onload'), false)
+  assert.equal(safeSvg.includes('<script'), false)
+  assert(safeSvg.includes('fill="white"') && safeSvg.includes('fill="black"'))
 })
 
 test('pdfWriter produces a standards-compliant PDF 1.4 binary with exact xref offsets', () => {
@@ -432,6 +486,11 @@ test('nutritionEngine provides Indian local food database, Hindi search, macro t
   assert(cut.target_water_l >= 3.5)
   assert.equal(macroPct(100, 200), 50)
   assert.equal(macroPct(300, 200), 100)
+  assert.equal(macroPct(Number.NaN, 100), 0)
+  assert.equal(macroPct(50, Number.NaN), 0)
+  const nanEntry = scaleFoodToEntry(paneer, 'Lunch', Number.NaN)
+  assert.equal(nanEntry.serving.includes('NaN'), false)
+  assert(Number.isFinite(nanEntry.kcal))
 })
 
 test('exerciseAndRecipeLibrary maps exercises to 3D animations, recipes, and walking burn math', () => {
@@ -596,13 +655,20 @@ test('instagram helpers normalize handles, parse reel URLs, and sanitize club re
   assert.equal(canonicalInstagramReelUrl('https://www.instagram.com/p/C8xYz123AbC/'), 'https://www.instagram.com/reel/C8xYz123AbC/')
   assert.equal(canonicalInstagramReelUrl('https://evil.example/reel/C8xYz123AbC/'), '')
 
-  assert.equal(isSafeMediaUrl('https://abc.supabase.co/storage/v1/object/public/club-media/a.mp4'), true)
-  assert.equal(isSafeMediaUrl('/reels/intro.mp4'), true)
+  assert.equal(isSafeMediaUrl('https://abc.supabase.co/storage/v1/object/public/club-media/a.mp4', 'video'), true)
+  assert.equal(isSafeMediaUrl('/reels/intro.mp4', 'video'), true)
+  assert.equal(isSafeMediaUrl('//evil.example/a.mp4', 'video'), false)
+  assert.equal(isSafeMediaUrl('//evil.example/a.jpg', 'poster'), false)
+  assert.equal(isSafeMediaUrl('https://evil.example/a.mp4', 'video'), false)
+  assert.equal(isSafeMediaUrl('https://cdn.example/poster.jpg', 'poster'), true)
   assert.equal(isSafeMediaUrl('javascript:alert(1)'), false)
   assert.equal(isSafeMediaUrl('data:text/html,<script>'), false)
 
   assert.equal(formatReelDate('2025-07-09'), '09 JULY 2025')
   assert.equal(formatReelDate('2025-06-27'), '27 JUNE 2025')
+  assert.equal(formatReelDate('2026-02-31'), '')
+  assert.equal(formatReelDate('2026-02-29'), '')
+  assert.equal(formatReelDate('2024-02-29'), '29 FEBRUARY 2024')
   assert.equal(formatReelDate('invalid'), '')
   assert.equal(isValidBeholdFeedUrl('https://feeds.behold.so/AbCdEf123456'), true)
   assert.equal(isValidBeholdFeedUrl('https://evil.example/AbCdEf123456'), false)
@@ -616,9 +682,11 @@ test('instagram helpers normalize handles, parse reel URLs, and sanitize club re
       source: 'instagram',
       externalId: 'ig123',
       hidden: true,
-      videoUrl: 'https://cdn.example/a.mp4',
+      videoUrl: 'https://abc.supabase.co/storage/v1/object/public/club-media/a.mp4',
       instagramUrl: 'https://www.instagram.com/reel/C8xYz123AbC/',
     },
+    { id: 'bad-host', title: 'Off-host video', videoUrl: 'https://evil.example/a.mp4' },
+    { id: 'bad-proto-rel', title: 'Protocol relative', videoUrl: '//evil.example/a.mp4' },
     { id: 'bad-js', title: 'XSS', videoUrl: 'javascript:alert(1)' },
     { id: 'empty', title: 'No links' },
     ...Array.from({ length: 10 }, (_, i) => ({
@@ -633,5 +701,17 @@ test('instagram helpers normalize handles, parse reel URLs, and sanitize club re
   assert.equal(cleaned[0].source, 'instagram')
   assert.equal(cleaned[0].externalId, 'ig123')
   assert.equal(cleaned[0].hidden, true)
-  assert(!cleaned.some((r) => r.id === 'bad-js' || r.id === 'empty'))
+  assert(!cleaned.some((r) => ['bad-js', 'bad-host', 'bad-proto-rel', 'empty'].includes(r.id)))
+})
+
+test('rupee input helpers prevent 100x inflation on decimal pastes', () => {
+  assert.equal(sanitizeRupeeInput('1,500.00'), '1500.00')
+  assert.equal(sanitizeRupeeInput('₹ 2,499.60'), '2499.60')
+  assert.equal(sanitizeRupeeInput('1,50,000.999'), '150000.99')
+  assert.equal(parseRupeeInt('1,500.00'), 1500)
+  assert.equal(parseRupeeInt('₹ 2,499.60'), 2500)
+  assert.equal(parseRupeeInt('1500'), 1500)
+  assert.equal(parseRupeeInt('-500'), 0)
+  assert.equal(parseRupeeInt('abc'), 0)
+  assert.equal(parseRupeeInt(''), 0)
 })

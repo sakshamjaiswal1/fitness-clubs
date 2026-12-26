@@ -238,7 +238,7 @@ export function Diet3DPlate({
   const dietBadge = isHi ? DIET_TYPE_LABELS_HI[dietType] : DIET_TYPE_LABELS[dietType]
 
   return (
-    <div className={cn('flex flex-col overflow-hidden rounded-2xl border border-line bg-ink/90', className)}>
+    <div className={cn('flex min-w-0 max-w-full flex-col overflow-hidden rounded-2xl border border-line bg-ink/90', className)}>
       {/* Header Strip */}
       <div className="flex items-center justify-between gap-2 border-b border-line-soft bg-coal/85 px-3 py-2.5 sm:px-3.5">
         <div className="flex min-w-0 items-center gap-2">
