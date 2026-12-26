@@ -24,7 +24,7 @@ import {
   isValidUpiId,
 } from '@config/upi'
 import { QrCodeSvg } from '@/components/QrCodeSvg'
-import { fmtDate, inr } from '@/lib/format'
+import { fmtDate, inrExact, isValidIsoDate } from '@/lib/format'
 import { normalizePhone, whatsappHref } from '@/lib/messaging'
 import { downloadBlob, generateUpiQrPosterPng } from '@/lib/pdfService'
 
@@ -43,12 +43,14 @@ export default function PublicUpiPayPage() {
   const clubName = catalog.site.name || client.name
   const payeeName = clubName
   const rawAmount = Number(searchParams.get('am') || searchParams.get('amount') || '0')
-  const amount = Number.isFinite(rawAmount) && rawAmount > 0 && rawAmount <= 1_000_000 ? rawAmount : 0
+  const roundedAmount = Number.isFinite(rawAmount) ? Math.round(rawAmount * 100) / 100 : 0
+  const amount = roundedAmount >= 0.01 && roundedAmount <= 1_000_000 ? roundedAmount : 0
   const refCode = (searchParams.get('ref') || searchParams.get('inv') || '').trim().slice(0, 35)
   const memberName = (searchParams.get('member') || searchParams.get('st') || '').trim().slice(0, 60)
   const memberIdCode = (searchParams.get('code') || '').trim().slice(0, 20)
   const planName = (searchParams.get('plan') || searchParams.get('head') || 'Gym Membership Fee').trim().slice(0, 60)
-  const dueDate = (searchParams.get('due') || '').trim().slice(0, 20)
+  const rawDueDate = (searchParams.get('due') || '').trim().slice(0, 20)
+  const dueDate = isValidIsoDate(rawDueDate) ? rawDueDate : ''
 
   const upiInput = useMemo(
     () => ({
@@ -79,7 +81,7 @@ export default function PublicUpiPayPage() {
       memberName ? `• Member: *${memberName}*${memberIdCode ? ` (${memberIdCode})` : ''}` : '',
       planName ? `• Plan: ${planName}` : '',
       refCode ? `• Ref: ${refCode}` : '',
-      amount > 0 ? `• Amount: *${inr(amount)}*` : '',
+      amount > 0 ? `• Amount: *${inrExact(amount)}*` : '',
       `Sharing my payment screenshot / UTR below.`,
     ]
       .filter(Boolean)
@@ -196,7 +198,7 @@ export default function PublicUpiPayPage() {
                 <p className="label-caps text-accent-soft">{planName}</p>
                 {amount > 0 ? (
                   <p className="num mt-1 font-display text-[42px] leading-none font-bold tracking-tight text-white">
-                    {inr(amount)}
+                    {inrExact(amount)}
                   </p>
                 ) : (
                   <p className="mt-1 font-display text-2xl font-bold text-white uppercase">Enter Amount in UPI App</p>
@@ -217,7 +219,7 @@ export default function PublicUpiPayPage() {
                       Ref: <strong className="font-mono text-silver">{refCode}</strong>
                     </span>
                   )}
-                  {dueDate && /^\d{4}-\d{2}-\d{2}$/.test(dueDate) && (
+                  {dueDate && (
                     <span>
                       Due: <strong className="text-amber">{fmtDate(dueDate, 'd MMM yyyy')}</strong>
                     </span>
@@ -232,7 +234,7 @@ export default function PublicUpiPayPage() {
                   className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-accent-start to-primary-deep px-4 text-sm font-bold text-white shadow-[0_10px_28px_-8px_color-mix(in_srgb,var(--color-primary)_75%,transparent)] transition-[filter] hover:brightness-110"
                 >
                   <Smartphone className="size-4" />
-                  Pay {amount > 0 ? inr(amount) : 'Now'} via Any UPI App
+                  Pay {amount > 0 ? inrExact(amount) : 'Now'} via Any UPI App
                   <ExternalLink className="size-4 opacity-80" />
                 </a>
 

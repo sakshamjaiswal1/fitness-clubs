@@ -26,7 +26,9 @@ export function sanitizePayload<T>(input: T, depth = 0): T {
   return out as T
 }
 
-const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/
+// Neutralize leading spreadsheet formula triggers (=, +, -, @) even after whitespace,
+// plus leading control whitespace (\t, \r, \n) that Excel/LibreOffice/Sheets can interpret.
+const FORMULA_PREFIX_RE = /^(?:[\t\r\n]|[\s]*[=+\-@])/
 
 export function escapeCsvCell(value: unknown): string {
   if (value === null || value === undefined) return ''

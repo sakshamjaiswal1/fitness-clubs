@@ -12,8 +12,10 @@ export interface PlateLoad {
 
 /** Break total barbell weight into realistic Olympic bumper plates per side. */
 export function plateBreakdown(totalKg: number, barKg = 20): PlateLoad {
-  const clamped = Math.max(barKg, Math.min(320, Math.round(totalKg / 5) * 5))
-  let remainingPerSide = (clamped - barKg) / 2
+  const safeBar = Number.isFinite(barKg) && barKg > 0 ? barKg : 20
+  const safeTotal = Number.isFinite(totalKg) ? totalKg : safeBar
+  const clamped = Math.max(safeBar, Math.min(320, Math.round(safeTotal / 5) * 5))
+  let remainingPerSide = (clamped - safeBar) / 2
   const perSide: PlateKg[] = []
   for (const plate of PLATE_SIZES) {
     while (remainingPerSide >= plate - 0.001 && perSide.length < 7) {
@@ -21,14 +23,16 @@ export function plateBreakdown(totalKg: number, barKg = 20): PlateLoad {
       remainingPerSide -= plate
     }
   }
-  const actualKg = barKg + perSide.reduce((sum, p) => sum + p * 2, 0)
-  return { barKg, requestedKg: totalKg, actualKg, perSide }
+  const actualKg = safeBar + perSide.reduce((sum, p) => sum + p * 2, 0)
+  return { barKg: safeBar, requestedKg: safeTotal, actualKg, perSide }
 }
 
 /** Epley 1-Rep Max estimate + target working sets. */
 export function calculate1RM(weightKg: number, reps: number) {
-  const w = Math.max(20, Math.min(400, weightKg))
-  const r = Math.max(1, Math.min(20, Math.round(reps)))
+  const safeW = Number.isFinite(weightKg) ? weightKg : 20
+  const safeR = Number.isFinite(reps) ? reps : 1
+  const w = Math.max(20, Math.min(400, safeW))
+  const r = Math.max(1, Math.min(20, Math.round(safeR)))
   const oneRm = r === 1 ? w : Math.round(w * (1 + r / 30))
   const snap5 = (v: number) => Math.max(20, Math.round(v / 5) * 5)
   return {
@@ -63,10 +67,15 @@ export interface FitnessProfileResult {
 }
 
 export function calculateFitnessProfile(input: FitnessProfileInput): FitnessProfileResult {
-  const heightM = Math.max(1.2, Math.min(2.3, input.heightCm / 100))
-  const weight = Math.max(30, Math.min(220, input.weightKg))
-  const age = Math.max(14, Math.min(80, input.age))
-  const days = Math.max(1, Math.min(7, input.daysPerWeek))
+  const safeHeight = Number.isFinite(input.heightCm) ? input.heightCm : 170
+  const safeWeight = Number.isFinite(input.weightKg) ? input.weightKg : 70
+  const safeAge = Number.isFinite(input.age) ? input.age : 26
+  const safeDays = Number.isFinite(input.daysPerWeek) ? input.daysPerWeek : 4
+
+  const heightM = Math.max(1.2, Math.min(2.3, safeHeight / 100))
+  const weight = Math.max(30, Math.min(220, safeWeight))
+  const age = Math.max(14, Math.min(80, safeAge))
+  const days = Math.max(1, Math.min(7, safeDays))
 
   const bmi = Math.round((weight / (heightM * heightM)) * 10) / 10
   const bmiBand: FitnessProfileResult['bmiBand'] =

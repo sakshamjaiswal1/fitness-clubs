@@ -284,12 +284,14 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
   const fileInputRef = useRef<HTMLInputElement>(null)
   const rafRef = useRef<number | null>(null)
   const aliveRef = useRef(false)
+  const camGenRef = useRef(0)
   const onCodeRef = useRef(onCode)
   useEffect(() => {
     onCodeRef.current = onCode
   }, [onCode])
 
   const stopCamera = useCallback(() => {
+    camGenRef.current += 1
     aliveRef.current = false
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current)
@@ -333,6 +335,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
       return
     }
     stopCamera()
+    const myGen = ++camGenRef.current
     setCamStarting(true)
     try {
       let stream: MediaStream
@@ -345,14 +348,18 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
       }
       const video = videoRef.current
-      if (!video) {
+      if (myGen !== camGenRef.current || !video) {
         stream.getTracks().forEach((t) => t.stop())
-        setCamStarting(false)
+        if (myGen === camGenRef.current) setCamStarting(false)
         return
       }
       video.srcObject = stream
       setCamActive(true)
       await video.play()
+      if (myGen !== camGenRef.current || videoRef.current?.srcObject !== stream) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
       setCamStarting(false)
 
       // Lazy-load universal pure-JS decoder (works on iOS Safari, iPhone Chrome/Brave, macOS Safari, Firefox, Windows, Android)
@@ -370,7 +377,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
         })(),
       ])
 
-      if (!videoRef.current || videoRef.current.srcObject !== stream) return
+      if (myGen !== camGenRef.current || !videoRef.current || videoRef.current.srcObject !== stream) return
 
       let detector: BarcodeDetectorInstance | null = nativeDetector
       const canvas = document.createElement('canvas')
@@ -422,8 +429,10 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
         stopCamera()
       })
     } catch {
-      stopCamera()
-      setCamError('Camera permission denied or unavailable. Use Scan Photo, manual code, or USB scanner below.')
+      if (myGen === camGenRef.current) {
+        stopCamera()
+        setCamError('Camera permission denied or unavailable. Use Scan Photo, manual code, or USB scanner below.')
+      }
     }
   }
 

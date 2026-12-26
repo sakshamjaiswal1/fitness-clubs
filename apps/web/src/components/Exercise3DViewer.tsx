@@ -657,6 +657,8 @@ export function Exercise3DViewer({
     }
   }
 
+  const isHi = lang === 'hi'
+
   return (
     <div
       className={cn(
@@ -676,7 +678,7 @@ export function Exercise3DViewer({
             )}
           >
             <Video className="size-3.5" />
-            Real Video
+            {isHi ? 'रियल वीडियो' : 'Real Video'}
           </button>
           <button
             type="button"
@@ -690,7 +692,7 @@ export function Exercise3DViewer({
             )}
           >
             <Box className="size-3.5" />
-            3D Anatomy
+            {isHi ? '3D एनाटॉमी' : '3D Anatomy'}
           </button>
         </div>
 
@@ -706,7 +708,7 @@ export function Exercise3DViewer({
                   angle === preset ? 'bg-iron text-white' : 'bg-ink/70 text-mute hover:text-white',
                 )}
               >
-                {preset === 'iso' ? '3/4' : preset}
+                {preset === 'iso' ? '3/4' : isHi ? (preset === 'side' ? 'साइड' : 'सामने') : preset}
               </button>
             ))}
           </div>
@@ -744,7 +746,7 @@ export function Exercise3DViewer({
             {loading && !webglFailed && (
               <div className="absolute bottom-14 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-ink/90 px-3 py-1.5 font-mono text-[11px] text-white backdrop-blur-sm">
                 <Loader2 className="size-3.5 animate-spin text-ember" />
-                Loading 3D model...
+                {isHi ? '3D मॉडल लोड हो रहा है...' : 'Loading 3D model...'}
               </div>
             )}
           </div>
@@ -776,12 +778,12 @@ export function Exercise3DViewer({
           {mode === '3d' ? (
             <span className="flex items-center gap-1.5 rounded-full border border-line/70 bg-ink/75 px-2.5 py-1 font-mono text-[10px] text-silver backdrop-blur-sm">
               <Rotate3D className="size-3 text-ember" />
-              Drag 360° · Scroll zoom
+              {isHi ? '360° घुमाएँ · ज़ूम करें' : 'Drag 360° · Scroll zoom'}
             </span>
           ) : (
             <span className="flex items-center gap-1.5 rounded-full border border-lime/40 bg-ink/80 px-2.5 py-1 font-mono text-[10px] font-semibold text-lime backdrop-blur-sm">
               <Video className="size-3" />
-              Real Human Demo · Looping
+              {isHi ? 'रियल डेमो वीडियो · लूप' : 'Real Human Demo · Looping'}
             </span>
           )}
           <span className="hidden rounded-full border border-line/60 bg-ink/75 px-2 py-0.5 font-mono text-[9.5px] text-mute backdrop-blur-sm sm:inline-block">
@@ -797,7 +799,7 @@ export function Exercise3DViewer({
             className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-line-soft bg-coal px-2.5 font-mono text-[11px] font-semibold text-white hover:border-primary/60"
           >
             {playing ? <Pause className="size-3 text-ember" /> : <Play className="size-3 text-lime" />}
-            {playing ? 'Pause' : 'Play'}
+            {playing ? (isHi ? 'रोकें' : 'Pause') : isHi ? 'चलाएँ' : 'Play'}
           </button>
 
           <VelocityScrubber

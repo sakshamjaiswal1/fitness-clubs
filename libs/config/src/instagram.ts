@@ -54,6 +54,8 @@ export function formatReelDate(iso: string | null | undefined): string {
   if (!iso || !ISO_DATE_RE.test(iso)) return ''
   const [y, m, d] = iso.split('-').map(Number)
   if (!y || m < 1 || m > 12 || d < 1 || d > 31) return ''
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return ''
   return `${String(d).padStart(2, '0')} ${MONTH_NAMES[m - 1]} ${y}`
 }
 

@@ -88,9 +88,12 @@ export function validateFreezeDays(days: number): string | null {
   return null
 }
 
+const DISALLOWED_MARKUP_RE =
+  /<\s*(?:script|img|svg|iframe|object|embed|style|link|meta|base|form)\b|\bon[a-z]{2,20}\s*=|(?:javascript|vbscript):|data:\s*text\/html/i
+
 export function validateSafeText(raw: string | null | undefined, max = 500, label = 'Text'): string | null {
   if (!raw) return null
   if (raw.length > max) return `${label} must be ${max} characters or fewer`
-  if (/<script\b|javascript:/i.test(raw)) return `${label} contains disallowed markup`
+  if (DISALLOWED_MARKUP_RE.test(raw)) return `${label} contains disallowed markup`
   return null
 }
