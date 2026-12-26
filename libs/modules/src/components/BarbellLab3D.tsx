@@ -264,6 +264,7 @@ export default function BarbellLab3D({ motion = true }: { motion?: boolean }) {
       disposed = true
       observer.disconnect()
       cleanup()
+      setReady(false)
     }
   }, [motion])
 

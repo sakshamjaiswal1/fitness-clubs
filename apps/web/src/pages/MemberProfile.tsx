@@ -1,5 +1,5 @@
-import {useAuth} from '@clubs/auth/src/access'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useAuth } from '@clubs/auth/src/context'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { toast } from 'sonner'
@@ -24,7 +24,7 @@ import {
 } from 'lucide-react'
 import { Button, Dialog, Empty, PlateAvatar, SectionTitle, Skeleton, Stamp } from '@/components/ui'
 import { GlideTabs, HoldToConfirmButton, MagneticButton } from '@/components/interactions'
-import { MemberDialog, MembershipDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
+import { MemberDialog, MembershipDialog, PaymentDialog } from '@/components/dialogs'
 import { FeeUpiModal, type FeeUpiTarget } from '@/components/FeeUpiModal'
 import { FreezeDialog } from '@/components/FreezeDialog'
 import { MemberPassDialog } from '@/components/MemberPassDialog'
@@ -45,7 +45,7 @@ import {
   useMemberships,
   useSettings,
 } from '@/lib/queries'
-import { addDaysISO, daysBetween, durationLabel, fmtDate, fmtDateTime, fmtTime, inr, istDateOf, memberCode, todayISO } from '@/lib/format'
+import { addDaysISO, daysBetween, durationLabel, fmtDate, fmtDateTime, fmtTime, inr, istDateOf, memberCode, openReceipt, todayISO } from '@/lib/format'
 import type { MembershipStatus, Payment } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -164,12 +164,7 @@ export default function MemberProfile() {
   const [delFor, setDelFor] = useState<Payment | null>(null)
   const [delMemberOpen, setDelMemberOpen] = useState(false)
 
-  useEffect(() => {
-    if (params.get('start') === '1' && member.data) {
-      setPlanOpen(true)
-      setParams({}, { replace: true })
-    }
-  }, [params, member.data, setParams])
+  const startRequested = params.get('start') === '1' && Boolean(member.data)
 
   const m = member.data
   const list = memberships.data ?? []
@@ -541,7 +536,16 @@ export default function MemberProfile() {
         gymName={settings.data?.gym_name}
       />
       <MemberDialog open={editOpen} onOpenChange={setEditOpen} member={m} />
-      <MembershipDialog open={planOpen} onOpenChange={setPlanOpen} member={m} latest={latest} isFirst={!latest} />
+      <MembershipDialog
+        open={planOpen || startRequested}
+        onOpenChange={(next) => {
+          setPlanOpen(next)
+          if (!next && params.get('start') === '1') setParams({}, { replace: true })
+        }}
+        member={m}
+        latest={latest}
+        isFirst={!latest}
+      />
       <PaymentDialog open={!!payFor} onOpenChange={(o) => !o && setPayFor(null)} memberName={m.full_name} memberPhone={m.phone} membership={payFor} />
       <FeeUpiModal target={upiFor} onClose={() => setUpiFor(null)} />
       <Dialog

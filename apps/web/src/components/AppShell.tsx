@@ -1,4 +1,4 @@
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import client from '#client'
 import * as RDialog from '@radix-ui/react-dialog'
 import {

@@ -2,13 +2,14 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { format, parseISO } from 'date-fns'
 import { AlarmClock, ArrowDownRight, ArrowUpRight, DoorOpen, Hourglass, Printer, Receipt, Sparkles, UserPlus, UserX } from 'lucide-react'
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import { PageHeader } from '@/components/AppShell'
 import { Button, Empty, PlateAvatar, SectionTitle, Skeleton } from '@/components/ui'
 import { MagneticButton, SkeletonHandoff } from '@/components/interactions'
-import { CollectionsChart, SERIES, VisitsChart } from '@/components/charts'
-import { MemberDialog, openReceipt, PaymentDialog } from '@/components/dialogs'
+import { CollectionsChart, VisitsChart } from '@/components/charts'
+import { MemberDialog, PaymentDialog } from '@/components/dialogs'
 import { MessageButtons } from '@/components/MessageButtons'
+import { SERIES } from '@/lib/chartTokens'
 import { feeReminderText, missedGymText } from '@/lib/messaging'
 import {
   useDailyVisits,
@@ -23,7 +24,7 @@ import {
   useTodayAttendance,
   type DueRow,
 } from '@/lib/queries'
-import { daysBetween, fmtDate, inr, istDateOf, todayISO } from '@/lib/format'
+import { daysBetween, fmtDate, inr, istDateOf, openReceipt, todayISO } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 function Kpi({

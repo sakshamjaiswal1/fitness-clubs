@@ -15,7 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import { PlateAvatar, Stamp } from '@/components/ui'
 import { useLeads, useMembers } from '@/lib/queries'
 import { memberCode } from '@/lib/format'

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useMemo, useState } from 'react'
+import { useForm, useWatch } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Banknote, Copy, CreditCard, Printer, QrCode, Smartphone, Wallet } from 'lucide-react'
 import { buildPublicUpiPayUrl, buildUpiDeepLink, isValidUpiId } from '@config/upi'
@@ -15,14 +15,21 @@ import {
   useSettings,
   type MemberInput,
 } from '@/lib/queries'
-import { addDaysISO, addMonthsISO, durationLabel, fmtDate, inr, todayISO } from '@/lib/format'
+import {
+  addDaysISO,
+  addMonthsISO,
+  DUE_GRACE_DAYS,
+  durationLabel,
+  fmtDate,
+  inr,
+  openReceipt,
+  parseRupeeInt,
+  sanitizeRupeeInput,
+  todayISO,
+} from '@/lib/format'
 import { normalizeIndianPhone, validatePersonName, validatePhone, validateSafeText } from '@/lib/validation'
 import type { Member, MembershipStatus, PayMethod } from '@/lib/types'
 import { cn } from '@/lib/utils'
-
-export const DUE_GRACE_DAYS = 3
-
-export const openReceipt = (no: number) => window.open(`/admin/receipt/${no}`, '_blank', 'noopener')
 
 const receiptToast = (title: string, no: number | null) =>
   no
@@ -35,37 +42,30 @@ const methodOptions: { value: PayMethod; label: React.ReactNode }[] = [
   { value: 'card', label: <><CreditCard className="size-3.5" />Card</> },
 ]
 
-const toInt = (v: string) => {
-  const n = parseInt(v.replace(/[^\d]/g, ''), 10)
-  return Number.isFinite(n) ? n : 0
-}
-
 /* ---------- Member form ---------- */
 
-export function MemberDialog({
-  open,
-  onOpenChange,
-  member,
-  onSaved,
-}: {
+interface MemberDialogProps {
   open: boolean
   onOpenChange: (o: boolean) => void
   member?: Member | null
   onSaved?: (m: Member, isNew: boolean) => void
-}) {
+}
+
+export function MemberDialog(props: MemberDialogProps) {
+  if (!props.open) return null
+  return <MemberDialogBody key={props.member?.id ?? 'new'} {...props} />
+}
+
+function MemberDialogBody({ onOpenChange, member, onSaved }: MemberDialogProps) {
   const save = useSaveMember()
   const {
+    control,
     register,
     handleSubmit,
-    reset,
     setValue,
-    watch,
     formState: { errors },
-  } = useForm<MemberInput>()
-
-  useEffect(() => {
-    if (!open) return
-    reset({
+  } = useForm<MemberInput>({
+    defaultValues: {
       full_name: member?.full_name ?? '',
       phone: member?.phone ?? '',
       gender: member?.gender ?? 'male',
@@ -73,10 +73,10 @@ export function MemberDialog({
       address: member?.address ?? '',
       joined_on: member?.joined_on ?? todayISO(),
       notes: member?.notes ?? '',
-    })
-  }, [open, member, reset])
+    },
+  })
 
-  const gender = watch('gender')
+  const gender = useWatch({ control, name: 'gender' })
 
   const onSubmit = handleSubmit(async (values) => {
     const err =
@@ -108,7 +108,7 @@ export function MemberDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       kicker={member ? 'Edit member' : 'New member'}
       title={member ? member.full_name : 'Add member'}
@@ -183,62 +183,57 @@ function BillLine({ label, value, strong, tone }: { label: string; value: string
 
 /* ---------- New / renew membership ---------- */
 
-export function MembershipDialog({
-  open,
-  onOpenChange,
-  member,
-  latest,
-  isFirst,
-}: {
+interface MembershipDialogProps {
   open: boolean
   onOpenChange: (o: boolean) => void
   member: Pick<Member, 'id' | 'full_name'> | null
   latest?: Pick<MembershipStatus, 'plan_id' | 'months' | 'end_date' | 'validity'> | null
   isFirst: boolean
-}) {
+}
+
+export function MembershipDialog(props: MembershipDialogProps) {
+  if (!props.open || !props.member) return null
+  return <MembershipDialogBody key={props.member.id} {...props} member={props.member} />
+}
+
+function MembershipDialogBody({
+  onOpenChange,
+  member,
+  latest,
+  isFirst,
+}: Omit<MembershipDialogProps, 'member'> & { member: Pick<Member, 'id' | 'full_name'> }) {
   const { data: plans } = usePlans()
   const { data: settings } = useSettings()
-  const [requestId,setRequestId]=useState(() => crypto.randomUUID())
+  const [requestId] = useState(() => crypto.randomUUID())
   const create = useCreateMembership()
 
-  const [planId, setPlanId] = useState('complete')
-  const [months, setMonths] = useState(1)
-  const [start, setStart] = useState(todayISO())
+  const activePlans = useMemo(() => plans?.filter((p) => p.active) ?? [], [plans])
+  const defaultPlanId =
+    latest?.plan_id && activePlans.some((p) => p.id === latest.plan_id)
+      ? latest.plan_id
+      : activePlans[0]?.id ?? latest?.plan_id ?? 'complete'
+
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null)
+  const [months, setMonths] = useState(() => latest?.months ?? 1)
+  const [start, setStart] = useState(() => (latest && latest.validity !== 'expired' ? latest.end_date : todayISO()))
   const [discount, setDiscount] = useState('')
-  const [withAdmission, setWithAdmission] = useState(isFirst)
+  const [withAdmission, setWithAdmission] = useState(() => isFirst)
   const [payNow, setPayNow] = useState('')
   const [payTouched, setPayTouched] = useState(false)
   const [method, setMethod] = useState<PayMethod>('cash')
   const [note, setNote] = useState('')
 
-  useEffect(() => {
-    if (!open) return
-    setRequestId(crypto.randomUUID())
-    const active = plans?.filter((p) => p.active) ?? []
-    const preferred =
-      latest?.plan_id && active.some((p) => p.id === latest.plan_id)
-        ? latest.plan_id
-        : active[0]?.id ?? latest?.plan_id ?? 'complete'
-    setPlanId(preferred)
-    setMonths(latest?.months ?? 1)
-    setStart(latest && latest.validity !== 'expired' ? latest.end_date : todayISO())
-    setDiscount('')
-    setWithAdmission(isFirst)
-    setPayTouched(false)
-    setMethod('cash')
-    setNote('')
-  }, [open, latest, isFirst, plans])
-
-  const plan = plans?.find((p) => p.id === planId && p.active)
+  const planId = selectedPlanId ?? defaultPlanId
+  const plan = activePlans.find((p) => p.id === planId)
   const base = (plan?.monthly_price ?? 0) * months
-  const disc = Math.min(toInt(discount), base)
+  const disc = Math.min(parseRupeeInt(discount), base)
   const adm = withAdmission ? (settings?.admission_fee ?? 0) : 0
   const total = Math.max(base - disc + adm, 0)
-  const pay = payTouched ? Math.min(toInt(payNow), total) : total
+  const pay = payTouched ? Math.min(parseRupeeInt(payNow), total) : total
   const end = addMonthsISO(start, months)
 
   const submit = async () => {
-    if (!member || !plan) return
+    if (!plan) return
     try {
       const res = await create.mutateAsync({
         membership: {
@@ -266,11 +261,11 @@ export function MembershipDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       width="max-w-2xl"
       kicker={isFirst ? 'New membership' : 'Renew'}
-      title={member?.full_name ?? ''}
+      title={member.full_name}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -286,14 +281,14 @@ export function MembershipDialog({
           <div className="flex flex-col gap-1.5">
             <span className="label-caps">Plan</span>
             <div className="grid grid-cols-2 gap-2">
-              {plans && !plans.some(p=>p.active) && <p className="text-mute">An owner must activate a plan in Settings first.</p>}
-              {plans?.filter((p) => p.active).map((p) => {
+              {plans && activePlans.length === 0 && <p className="text-mute">An owner must activate a plan in Settings first.</p>}
+              {activePlans.map((p) => {
                 const on = p.id === planId
                 return (
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => setPlanId(p.id)}
+                    onClick={() => setSelectedPlanId(p.id)}
                     className={cn(
                       'relative min-w-0 cursor-pointer overflow-hidden rounded-xl border p-3 text-left transition-colors',
                       on ? 'border-primary/70 bg-primary/[0.08]' : 'border-line bg-ink/60 hover:border-hover-line',
@@ -323,7 +318,7 @@ export function MembershipDialog({
               <div className="flex h-11 items-center rounded-xl border border-dashed border-line px-3.5 text-[14px] text-silver">{fmtDate(end)}</div>
             </Field>
             <Field label="Discount ₹">
-              <Input inputMode="numeric" value={discount} onChange={(e) => setDiscount(e.target.value.replace(/[^\d]/g, ''))} placeholder="0" />
+              <Input inputMode="decimal" value={discount} onChange={(e) => setDiscount(sanitizeRupeeInput(e.target.value))} placeholder="0" />
             </Field>
             <Field label={`Admission ${inr(settings?.admission_fee ?? 0)}`}>
               <Segmented value={withAdmission ? 'y' : 'n'} onChange={(v) => setWithAdmission(v === 'y')} options={[{ value: 'y', label: 'Add' }, { value: 'n', label: 'Skip' }]} />
@@ -333,11 +328,11 @@ export function MembershipDialog({
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Collect now ₹">
               <Input
-                inputMode="numeric"
+                inputMode="decimal"
                 value={payTouched ? payNow : String(total)}
                 onChange={(e) => {
                   setPayTouched(true)
-                  setPayNow(e.target.value.replace(/[^\d]/g, ''))
+                  setPayNow(sanitizeRupeeInput(e.target.value))
                 }}
               />
             </Field>
@@ -367,49 +362,45 @@ export function MembershipDialog({
 
 /* ---------- Record payment ---------- */
 
-export function PaymentDialog({
-  open,
-  onOpenChange,
-  memberName,
-  memberPhone,
-  membership,
-}: {
+interface PaymentDialogProps {
   open: boolean
   onOpenChange: (o: boolean) => void
   memberName: string
   memberPhone?: string
   membership: MembershipStatus | null
-}) {
+}
+
+export function PaymentDialog(props: PaymentDialogProps) {
+  if (!props.open || !props.membership) return null
+  return <PaymentDialogBody key={props.membership.id} {...props} membership={props.membership} />
+}
+
+function PaymentDialogBody({
+  onOpenChange,
+  memberName,
+  memberPhone,
+  membership,
+}: Omit<PaymentDialogProps, 'membership'> & { membership: MembershipStatus }) {
   const { data: settings } = useSettings()
-  const [requestId,setRequestId]=useState(() => crypto.randomUUID())
+  const [requestId] = useState(() => crypto.randomUUID())
   const record = useRecordPayment()
-  const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(todayISO())
+  const [amount, setAmount] = useState(() => String(membership.balance))
+  const [date, setDate] = useState(() => todayISO())
   const [method, setMethod] = useState<PayMethod>('cash')
   const [note, setNote] = useState('')
 
-  useEffect(() => {
-    if (!open || !membership) return
-    setRequestId(crypto.randomUUID())
-    setAmount(String(membership.balance))
-    setDate(todayISO())
-    setMethod('cash')
-    setNote('')
-  }, [open, membership])
-
-  const amt = Math.min(toInt(amount), membership?.balance ?? 0)
-  const after = (membership?.balance ?? 0) - amt
+  const amt = Math.min(parseRupeeInt(amount), membership.balance)
+  const after = membership.balance - amt
   const quick = useMemo(() => {
-    if (!membership) return []
     const b = membership.balance
     return Array.from(new Set([b, Math.round(b / 2 / 50) * 50, 500].filter((x) => x > 0 && x <= b)))
-  }, [membership])
+  }, [membership.balance])
 
   const submit = async () => {
-    if (!membership || amt <= 0) return
+    if (amt <= 0) return
     try {
       const p = await record.mutateAsync({
-        request_id:requestId,
+        request_id: requestId,
         membership_id: membership.id,
         member_id: membership.member_id,
         amount: amt,
@@ -426,7 +417,7 @@ export function PaymentDialog({
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={onOpenChange}
       kicker="Record payment"
       title={memberName}
@@ -440,125 +431,127 @@ export function PaymentDialog({
         </>
       }
     >
-      {membership && (
-        <div className="flex flex-col gap-4">
-          <div className="knurl grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-line-soft bg-line-soft">
-            {[
-              ['Total', inr(membership.total), 'text-white'],
-              ['Paid', inr(membership.paid), 'text-lime'],
-              ['Balance', inr(membership.balance), 'text-ember'],
-            ].map(([l, v, c]) => (
-              <div key={l} className="min-w-0 bg-ink/90 px-3 py-3">
-                <div className="label-caps truncate">{l}</div>
-                <div className={cn('num mt-1 truncate font-mono text-[17px]', c)}>{v}</div>
-              </div>
-            ))}
+      <div className="flex flex-col gap-4">
+        <div className="knurl grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-line-soft bg-line-soft">
+          {[
+            ['Total', inr(membership.total), 'text-white'],
+            ['Paid', inr(membership.paid), 'text-lime'],
+            ['Balance', inr(membership.balance), 'text-ember'],
+          ].map(([l, v, c]) => (
+            <div key={l} className="min-w-0 bg-ink/90 px-3 py-3">
+              <div className="label-caps truncate">{l}</div>
+              <div className={cn('num mt-1 truncate font-mono text-[17px]', c)}>{v}</div>
+            </div>
+          ))}
+        </div>
+        <div className="truncate text-[13px] text-mute">
+          {membership.plan_name} · {durationLabel(membership.months)} · {fmtDate(membership.start_date, 'd MMM')} – {fmtDate(membership.end_date)}
+        </div>
+        {memberPhone && membership.balance > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-soft bg-ink/60 px-3.5 py-2.5">
+            <span className="label-caps">Send reminder</span>
+            <MessageButtons
+              variant="labeled"
+              showLangToggle
+              phone={memberPhone}
+              context="fee reminder"
+              getText={(lang) =>
+                feeReminderText({
+                  memberName,
+                  planName: membership.plan_name,
+                  months: membership.months,
+                  balance: membership.balance,
+                  dueDate: membership.due_date,
+                  feeStatus: membership.fee_status,
+                  gymName: settings?.gym_name,
+                  upiId: settings?.upi_id,
+                  lang,
+                })
+              }
+            />
           </div>
-          <div className="truncate text-[13px] text-mute">
-            {membership.plan_name} · {durationLabel(membership.months)} · {fmtDate(membership.start_date, 'd MMM')} – {fmtDate(membership.end_date)}
-          </div>
-          {memberPhone && membership.balance > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-soft bg-ink/60 px-3.5 py-2.5">
-              <span className="label-caps">Send reminder</span>
-              <MessageButtons
-                variant="labeled"
-                showLangToggle
-                phone={memberPhone}
-                context="fee reminder"
-                getText={(lang) =>
-                  feeReminderText({
-                    memberName,
-                    planName: membership.plan_name,
-                    months: membership.months,
-                    balance: membership.balance,
-                    dueDate: membership.due_date,
-                    feeStatus: membership.fee_status,
-                    gymName: settings?.gym_name,
-                    upiId: settings?.upi_id,
-                    lang,
-                  })
-                }
+        )}
+        <Field label="Amount ₹">
+          <Input
+            inputMode="decimal"
+            autoFocus
+            value={amount}
+            onChange={(e) => setAmount(sanitizeRupeeInput(e.target.value))}
+            className="num font-mono text-lg"
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          {quick.map((q) => (
+            <Button key={q} size="sm" variant="outline" onClick={() => setAmount(String(q))}>
+              {q === membership.balance ? `Full ${inr(q)}` : inr(q)}
+            </Button>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Date">
+            <Input type="date" max={todayISO()} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          </Field>
+          <Field label="Method">
+            <Segmented value={method} onChange={setMethod} options={methodOptions} />
+          </Field>
+        </div>
+        {method === 'upi' && amt > 0 && isValidUpiId(settings?.upi_id) && (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-primary/40 bg-ink/75 p-3.5 sm:flex-row">
+            <div className="shrink-0 rounded-xl bg-white p-1.5 shadow">
+              <QrCodeSvg
+                payload={buildUpiDeepLink({
+                  upiId: settings!.upi_id.trim(),
+                  payeeName: settings?.gym_name || 'Fitness Club',
+                  amount: amt,
+                  note: `${memberName} ${membership.plan_name}`.slice(0, 80),
+                  currency: 'INR',
+                })}
+                label={`Desk UPI QR for ${inr(amt)}`}
+                className="size-28"
               />
             </div>
-          )}
-          <Field label="Amount ₹">
-            <Input inputMode="numeric" autoFocus value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ''))} className="num font-mono text-lg" />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            {quick.map((q) => (
-              <Button key={q} size="sm" variant="outline" onClick={() => setAmount(String(q))}>
-                {q === membership.balance ? `Full ${inr(q)}` : inr(q)}
-              </Button>
-            ))}
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Date">
-              <Input type="date" max={todayISO()} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
-            </Field>
-            <Field label="Method">
-              <Segmented value={method} onChange={setMethod} options={methodOptions} />
-            </Field>
-          </div>
-          {method === 'upi' && amt > 0 && isValidUpiId(settings?.upi_id) && (
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-primary/40 bg-ink/75 p-3.5 sm:flex-row">
-              <div className="shrink-0 rounded-xl bg-white p-1.5 shadow">
-                <QrCodeSvg
-                  payload={buildUpiDeepLink({
-                    upiId: settings!.upi_id.trim(),
-                    payeeName: settings?.gym_name || 'Fitness Club',
+            <div className="min-w-0 flex-1 text-center sm:text-left">
+              <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-ember uppercase">
+                <QrCode className="size-3.5" />
+                Scan at Desk · {inr(amt)}
+              </div>
+              <div className="mt-1 truncate font-mono text-xs text-white">{settings!.upi_id.trim()}</div>
+              <p className="mt-1 text-[11.5px] text-mute">
+                Member can scan with GPay, PhonePe, or Paytm right now, then click Save to issue the receipt.
+              </p>
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-2"
+                onClick={() => {
+                  const url = buildPublicUpiPayUrl({
                     amount: amt,
-                    note: `${memberName} ${membership.plan_name}`.slice(0, 80),
-                    currency: 'INR',
-                  })}
-                  label={`Desk UPI QR for ${inr(amt)}`}
-                  className="size-28"
-                />
-              </div>
-              <div className="min-w-0 flex-1 text-center sm:text-left">
-                <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-ember uppercase">
-                  <QrCode className="size-3.5" />
-                  Scan at Desk · {inr(amt)}
-                </div>
-                <div className="mt-1 truncate font-mono text-xs text-white">{settings!.upi_id.trim()}</div>
-                <p className="mt-1 text-[11.5px] text-mute">
-                  Member can scan with GPay, PhonePe, or Paytm right now, then click Save to issue the receipt.
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-2"
-                  onClick={() => {
-                    const url = buildPublicUpiPayUrl({
-                      upiId: settings!.upi_id.trim(),
-                      payeeName: settings?.gym_name,
-                      amount: amt,
-                      memberName,
-                      planName: membership.plan_name,
-                      dueDate: membership.due_date,
-                    })
-                    void navigator.clipboard
-                      .writeText(url)
-                      .then(() => toast.success('Copied /pay-upi link'))
-                      .catch(() => toast.error('Could not copy link'))
-                  }}
-                >
-                  <Copy className="size-3.5" />
-                  Copy Pay Link
-                </Button>
-              </div>
+                    memberName,
+                    planName: membership.plan_name,
+                    dueDate: membership.due_date,
+                  })
+                  void navigator.clipboard
+                    .writeText(url)
+                    .then(() => toast.success('Copied /pay-upi link'))
+                    .catch(() => toast.error('Could not copy link'))
+                }}
+              >
+                <Copy className="size-3.5" />
+                Copy Pay Link
+              </Button>
             </div>
-          )}
-          <Field label="Note">
-            <Input value={note} onChange={(e) => setNote(e.target.value)} />
-          </Field>
-          {after > 0 && amt > 0 && (
-            <div className="flex items-center justify-between rounded-xl border border-amber/25 bg-amber/[0.06] px-3.5 py-2.5 text-[13px]">
-              <span className="text-amber">Balance after</span>
-              <span className="num font-mono text-amber">{inr(after)}</span>
-            </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+        <Field label="Note">
+          <Input value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
+        {after > 0 && amt > 0 && (
+          <div className="flex items-center justify-between rounded-xl border border-amber/25 bg-amber/[0.06] px-3.5 py-2.5 text-[13px]">
+            <span className="text-amber">Balance after</span>
+            <span className="num font-mono text-amber">{inr(after)}</span>
+          </div>
+        )}
+      </div>
     </Dialog>
   )
 }

@@ -182,6 +182,7 @@ export interface GymRows {
     reason: string
     created_by: string | null
     created_at: string
+    request_id: string | null
   }
   membership_status: {
     organization_id: string | null

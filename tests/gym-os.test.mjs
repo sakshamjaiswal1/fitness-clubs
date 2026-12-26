@@ -12,6 +12,7 @@ import {
   validateUpiId,
 } from '../apps/web/src/lib/validation.ts'
 import { calculate1RM, calculateFitnessProfile, plateBreakdown } from '../libs/config/src/fitnessMath.ts'
+import { parseRupeeInt, sanitizeRupeeInput } from '../libs/config/src/money.ts'
 import {
   DEFAULT_SHIFT_POLICY,
   formatClock12,
@@ -193,14 +194,26 @@ test('QR encoder generates standards-compliant matrices and parses member payloa
     'https://tejaswinifitness.shiftold.in/',
   )
   assert.equal(passUrl, 'https://tejaswinifitness.shiftold.in/admin/check-in?p=tejaswini:TF-0015:da28e150')
-  assert.deepEqual(parseMemberQrPayload(passUrl), {
+  assert.deepEqual(parseMemberQrPayload(passUrl, 'https://tejaswinifitness.shiftold.in'), {
     clubSlug: 'tejaswini',
     code: 'TF-0015',
     idPrefix: 'da28e150',
   })
-  // Legacy ?scan=CLUBPASS:... links and compact tokens also parse cleanly
+  // Cross-origin URLs and wrong paths are rejected by the QR parser
+  assert.equal(parseMemberQrPayload(passUrl, 'https://allfitness.shiftold.in'), null)
+  assert.equal(
+    parseMemberQrPayload(
+      'https://tejaswinifitness.shiftold.in/pay-upi?p=tejaswini:TF-0015:da28e150',
+      'https://tejaswinifitness.shiftold.in',
+    ),
+    null,
+  )
+  // Legacy ?scan=CLUBPASS:... links on same origin also parse cleanly
   assert.deepEqual(
-    parseMemberQrPayload('https://allfitnessclub.in/admin/check-in?scan=CLUBPASS:all-fitness:AF-0042:12345678'),
+    parseMemberQrPayload(
+      'https://allfitnessclub.in/admin/check-in?scan=CLUBPASS:all-fitness:AF-0042:12345678',
+      'https://allfitnessclub.in',
+    ),
     { clubSlug: 'all-fitness', code: 'AF-0042', idPrefix: '12345678' },
   )
   // Without an HTTP(S) origin (Node / SSR), falls back to CLUBPASS payload
@@ -332,6 +345,10 @@ test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work f
   assert(payUrl.startsWith('https://tejaswini.shiftold.in/pay-upi?'))
   assert(payUrl.includes('am=2400'))
   assert(payUrl.includes('member=Ananya+Joshi'))
+  // P0-1: /pay-upi URLs must never embed spoofable pa/pn query parameters
+  assert.equal(payUrl.includes('pa='), false)
+  assert.equal(payUrl.includes('pn='), false)
+  assert.equal(payUrl.includes('vpa='), false)
 
   // Long UPI URI (~160 bytes) uses Version 8..10 cleanly without truncating or throwing
   const longUpi = buildUpiDeepLink({
@@ -596,8 +613,12 @@ test('instagram helpers normalize handles, parse reel URLs, and sanitize club re
   assert.equal(canonicalInstagramReelUrl('https://www.instagram.com/p/C8xYz123AbC/'), 'https://www.instagram.com/reel/C8xYz123AbC/')
   assert.equal(canonicalInstagramReelUrl('https://evil.example/reel/C8xYz123AbC/'), '')
 
-  assert.equal(isSafeMediaUrl('https://abc.supabase.co/storage/v1/object/public/club-media/a.mp4'), true)
-  assert.equal(isSafeMediaUrl('/reels/intro.mp4'), true)
+  assert.equal(isSafeMediaUrl('https://abc.supabase.co/storage/v1/object/public/club-media/a.mp4', 'video'), true)
+  assert.equal(isSafeMediaUrl('/reels/intro.mp4', 'video'), true)
+  assert.equal(isSafeMediaUrl('//evil.example/a.mp4', 'video'), false)
+  assert.equal(isSafeMediaUrl('//evil.example/a.jpg', 'poster'), false)
+  assert.equal(isSafeMediaUrl('https://evil.example/a.mp4', 'video'), false)
+  assert.equal(isSafeMediaUrl('https://cdn.example/poster.jpg', 'poster'), true)
   assert.equal(isSafeMediaUrl('javascript:alert(1)'), false)
   assert.equal(isSafeMediaUrl('data:text/html,<script>'), false)
 
@@ -616,9 +637,11 @@ test('instagram helpers normalize handles, parse reel URLs, and sanitize club re
       source: 'instagram',
       externalId: 'ig123',
       hidden: true,
-      videoUrl: 'https://cdn.example/a.mp4',
+      videoUrl: 'https://abc.supabase.co/storage/v1/object/public/club-media/a.mp4',
       instagramUrl: 'https://www.instagram.com/reel/C8xYz123AbC/',
     },
+    { id: 'bad-host', title: 'Off-host video', videoUrl: 'https://evil.example/a.mp4' },
+    { id: 'bad-proto-rel', title: 'Protocol relative', videoUrl: '//evil.example/a.mp4' },
     { id: 'bad-js', title: 'XSS', videoUrl: 'javascript:alert(1)' },
     { id: 'empty', title: 'No links' },
     ...Array.from({ length: 10 }, (_, i) => ({
@@ -633,5 +656,17 @@ test('instagram helpers normalize handles, parse reel URLs, and sanitize club re
   assert.equal(cleaned[0].source, 'instagram')
   assert.equal(cleaned[0].externalId, 'ig123')
   assert.equal(cleaned[0].hidden, true)
-  assert(!cleaned.some((r) => r.id === 'bad-js' || r.id === 'empty'))
+  assert(!cleaned.some((r) => ['bad-js', 'bad-host', 'bad-proto-rel', 'empty'].includes(r.id)))
+})
+
+test('rupee input helpers prevent 100x inflation on decimal pastes', () => {
+  assert.equal(sanitizeRupeeInput('1,500.00'), '1500.00')
+  assert.equal(sanitizeRupeeInput('₹ 2,499.60'), '2499.60')
+  assert.equal(sanitizeRupeeInput('1,50,000.999'), '150000.99')
+  assert.equal(parseRupeeInt('1,500.00'), 1500)
+  assert.equal(parseRupeeInt('₹ 2,499.60'), 2500)
+  assert.equal(parseRupeeInt('1500'), 1500)
+  assert.equal(parseRupeeInt('-500'), 0)
+  assert.equal(parseRupeeInt('abc'), 0)
+  assert.equal(parseRupeeInt(''), 0)
 })

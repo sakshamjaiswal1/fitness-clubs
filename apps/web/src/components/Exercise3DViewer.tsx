@@ -103,13 +103,16 @@ export function Exercise3DViewer({
   const modeRef = useRef<StudioMode>(mode)
   const playingRef = useRef(playing)
   const speedRef = useRef(speed)
+  const angleRef = useRef<CameraAngle>(angle)
   const modelUrlRef = useRef(resolved.modelUrl)
   const scrubHandlerRef = useRef<((pct: number) => void) | null>(null)
   const cameraPresetRef = useRef<((preset: CameraAngle) => void) | null>(null)
   const loadModelFnRef = useRef<((url: string) => void) | null>(null)
+  const syncLoopRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     modeRef.current = mode
+    syncLoopRef.current?.()
   }, [mode])
 
   useEffect(() => {
@@ -138,6 +141,7 @@ export function Exercise3DViewer({
   }, [resolved.modelUrl])
 
   useEffect(() => {
+    angleRef.current = angle
     if (cameraPresetRef.current) {
       cameraPresetRef.current(angle)
     }
@@ -159,7 +163,120 @@ export function Exercise3DViewer({
     const el = hostRef.current
     if (!el) return
     let disposed = false
-    let cleanup = () => {}
+    let tornDown = false
+
+    let frame = 0
+    let resize: ResizeObserver | null = null
+    let controls: { dispose: () => void } | null = null
+    let renderer: { dispose: () => void } | null = null
+    let pmrem: { dispose: () => void } | null = null
+    let envTarget: { dispose: () => void; texture: unknown } | null = null
+    let sceneRef: { remove: (obj: Object3D) => void } | null = null
+    let canvas: HTMLCanvasElement | null = null
+    let activeRoot: Object3D | null = null
+    let mixer: AnimationMixer | null = null
+    let onVisibility: (() => void) | null = null
+    const staticGeos: BufferGeometry[] = []
+    const staticMats: Material[] = []
+
+    const TEXTURE_KEYS = [
+      'map',
+      'normalMap',
+      'roughnessMap',
+      'metalnessMap',
+      'emissiveMap',
+      'aoMap',
+      'alphaMap',
+      'bumpMap',
+      'lightMap',
+      'envMap',
+      'displacementMap',
+      'specularMap',
+      'specularColorMap',
+      'specularIntensityMap',
+      'clearcoatMap',
+      'clearcoatRoughnessMap',
+      'clearcoatNormalMap',
+      'sheenColorMap',
+      'sheenRoughnessMap',
+      'transmissionMap',
+      'thicknessMap',
+    ] as const
+
+    const disposeMaterial = (m: Material) => {
+      const rec = m as unknown as Record<string, unknown>
+      for (const key of TEXTURE_KEYS) {
+        const tex = rec[key] as { isTexture?: boolean; dispose?: () => void } | null | undefined
+        if (tex && tex.isTexture && typeof tex.dispose === 'function') {
+          tex.dispose()
+        }
+      }
+      m.dispose()
+    }
+
+    const disposeObject = (root: Object3D) => {
+      root.traverse((obj) => {
+        const mesh = obj as { geometry?: BufferGeometry; material?: Material | Material[] }
+        if (mesh.geometry) mesh.geometry.dispose()
+        if (Array.isArray(mesh.material)) {
+          mesh.material.forEach(disposeMaterial)
+        } else if (mesh.material) {
+          disposeMaterial(mesh.material)
+        }
+      })
+    }
+
+    const teardown = () => {
+      if (tornDown) return
+      tornDown = true
+      if (frame) {
+        cancelAnimationFrame(frame)
+        frame = 0
+      }
+      if (onVisibility) {
+        document.removeEventListener('visibilitychange', onVisibility)
+        onVisibility = null
+      }
+      if (resize) {
+        resize.disconnect()
+        resize = null
+      }
+      if (controls) {
+        controls.dispose()
+        controls = null
+      }
+      if (mixer) {
+        mixer.stopAllAction()
+        mixer = null
+      }
+      if (activeRoot) {
+        sceneRef?.remove(activeRoot)
+        disposeObject(activeRoot)
+        activeRoot = null
+      }
+      while (staticGeos.length) staticGeos.pop()!.dispose()
+      while (staticMats.length) disposeMaterial(staticMats.pop()!)
+      if (envTarget) {
+        envTarget.dispose()
+        envTarget = null
+      }
+      if (pmrem) {
+        pmrem.dispose()
+        pmrem = null
+      }
+      if (canvas) {
+        canvas.remove()
+        canvas = null
+      }
+      if (renderer) {
+        renderer.dispose()
+        renderer = null
+      }
+      loadModelFnRef.current = null
+      scrubHandlerRef.current = null
+      cameraPresetRef.current = null
+      syncLoopRef.current = null
+    }
 
     async function mount() {
       const [T, { GLTFLoader }, { OrbitControls }, { RoomEnvironment }, { MeshoptDecoder }] = await Promise.all([
@@ -171,33 +288,41 @@ export function Exercise3DViewer({
       ])
       if (disposed || !el) return
 
-      const canvas = document.createElement('canvas')
-      if (!canvas.getContext('webgl2', { alpha: true, antialias: true })) {
+      await MeshoptDecoder.ready
+      if (disposed || !el) return
+
+      const nextCanvas = document.createElement('canvas')
+      if (!nextCanvas.getContext('webgl2', { alpha: true, antialias: true })) {
         setWebglFailed(true)
         setLoading(false)
         return
       }
+      canvas = nextCanvas
 
-      const renderer = new T.WebGLRenderer({
-        canvas,
+      const nextRenderer = new T.WebGLRenderer({
+        canvas: nextCanvas,
         alpha: true,
         antialias: true,
         powerPreference: 'high-performance',
       })
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
-      renderer.toneMapping = T.ACESFilmicToneMapping
-      renderer.toneMappingExposure = 1.18
-      renderer.outputColorSpace = T.SRGBColorSpace
-      renderer.shadowMap.enabled = true
-      renderer.shadowMap.type = T.PCFSoftShadowMap
+      renderer = nextRenderer
+      nextRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
+      nextRenderer.toneMapping = T.ACESFilmicToneMapping
+      nextRenderer.toneMappingExposure = 1.18
+      nextRenderer.outputColorSpace = T.SRGBColorSpace
+      nextRenderer.shadowMap.enabled = true
+      nextRenderer.shadowMap.type = T.PCFSoftShadowMap
 
       const scene = new T.Scene()
+      sceneRef = scene
 
       // Studio HDRI softbox lighting via PMREMGenerator + RoomEnvironment
-      const pmrem = new T.PMREMGenerator(renderer)
+      const nextPmrem = new T.PMREMGenerator(nextRenderer)
+      pmrem = nextPmrem
       const roomEnv = new RoomEnvironment()
-      const envTarget = pmrem.fromScene(roomEnv, 0.04)
-      scene.environment = envTarget.texture
+      const nextEnvTarget = nextPmrem.fromScene(roomEnv, 0.04)
+      envTarget = nextEnvTarget
+      scene.environment = nextEnvTarget.texture
       roomEnv.dispose()
 
       const styles = getComputedStyle(document.documentElement)
@@ -237,8 +362,6 @@ export function Exercise3DViewer({
       scene.add(fillLight)
 
       // Studio Stage Floor (receives soft contact shadow + club accent ring)
-      const staticGeos: BufferGeometry[] = []
-      const staticMats: Material[] = []
       const addStaticGeo = <G extends BufferGeometry>(g: G): G => {
         staticGeos.push(g)
         return g
@@ -308,32 +431,31 @@ export function Exercise3DViewer({
       const camera = new T.PerspectiveCamera(36, 1, 0.05, 50)
       camera.position.set(1.6, 1.35, 2.55)
 
-      const controls = new OrbitControls(camera, canvas)
-      controls.enableDamping = true
-      controls.dampingFactor = 0.075
-      controls.enablePan = false
-      controls.minDistance = 1.35
-      controls.maxDistance = 5.4
-      controls.minPolarAngle = 0.22
-      controls.maxPolarAngle = Math.PI / 2 - 0.03
-      controls.target.set(0, 0.88, 0)
-      controls.update()
+      const nextControls = new OrbitControls(camera, nextCanvas)
+      controls = nextControls
+      nextControls.enableDamping = true
+      nextControls.dampingFactor = 0.075
+      nextControls.enablePan = false
+      nextControls.minDistance = 1.35
+      nextControls.maxDistance = 5.4
+      nextControls.minPolarAngle = 0.22
+      nextControls.maxPolarAngle = Math.PI / 2 - 0.03
+      nextControls.target.set(0, 0.88, 0)
+      nextControls.update()
 
-      el.appendChild(canvas)
-      const resize = new ResizeObserver(() => {
-        if (!el.clientWidth || !el.clientHeight) return
+      el.appendChild(nextCanvas)
+      const nextResize = new ResizeObserver(() => {
+        if (disposed || !el.clientWidth || !el.clientHeight) return
         camera.aspect = el.clientWidth / el.clientHeight
         camera.updateProjectionMatrix()
-        renderer.setSize(el.clientWidth, el.clientHeight)
+        nextRenderer.setSize(el.clientWidth, el.clientHeight)
       })
-      resize.observe(el)
+      resize = nextResize
+      nextResize.observe(el)
 
       const loader = new GLTFLoader()
-      await MeshoptDecoder.ready
       loader.setMeshoptDecoder(MeshoptDecoder)
 
-      let activeRoot: Object3D | null = null
-      let mixer: AnimationMixer | null = null
       let mainAction: AnimationAction | null = null
       let mainClip: AnimationClip | null = null
       let loadSeq = 0
@@ -341,23 +463,11 @@ export function Exercise3DViewer({
       let baseTargetY = 0.88
       let baseElevY = 1.38
 
-      const disposeObject = (root: Object3D) => {
-        root.traverse((obj) => {
-          const mesh = obj as { geometry?: BufferGeometry; material?: Material | Material[] }
-          if (mesh.geometry) mesh.geometry.dispose()
-          if (Array.isArray(mesh.material)) {
-            mesh.material.forEach((m) => m.dispose())
-          } else if (mesh.material) {
-            mesh.material.dispose()
-          }
-        })
-      }
-
       const applyCameraPreset = (preset: CameraAngle) => {
         const az = ANGLE_AZIMUTH[preset]
         camera.position.set(Math.sin(az) * baseDist, baseElevY, Math.cos(az) * baseDist)
-        controls.target.set(0, baseTargetY, 0)
-        controls.update()
+        nextControls.target.set(0, baseTargetY, 0)
+        nextControls.update()
       }
       cameraPresetRef.current = applyCameraPreset
 
@@ -365,6 +475,10 @@ export function Exercise3DViewer({
         if (!mixer || !mainAction || !mainClip) return
         const targetTime = (Math.max(0, Math.min(100, pct)) / 100) * mainClip.duration
         mixer.setTime(targetTime)
+        if (modeRef.current === '3d') {
+          nextControls.update()
+          nextRenderer.render(scene, camera)
+        }
       }
 
       const loadGlb = async (url: string) => {
@@ -442,7 +556,7 @@ export function Exercise3DViewer({
           baseTargetY = height * 0.48
           baseDist = Math.max(2.15, Math.min(3.85, span * 1.85))
           baseElevY = Math.max(0.75, baseTargetY + span * 0.28)
-          applyCameraPreset(angle)
+          applyCameraPreset(angleRef.current)
 
           if (gltf.animations && gltf.animations.length > 0) {
             mixer = new T.AnimationMixer(model)
@@ -473,55 +587,50 @@ export function Exercise3DViewer({
       }
       void loadGlb(modelUrlRef.current)
 
-      let frame = 0
       let prevNow = performance.now()
       let lastScrubSync = 0
 
       const tick = (now: number) => {
-        if (disposed) return
+        frame = 0
+        if (disposed || modeRef.current !== '3d' || document.hidden) return
         const dt = Math.min(0.05, (now - prevNow) / 1000)
         prevNow = now
 
-        // Pause WebGL rendering when user switched to Video mode (saves battery/GPU!)
-        if (modeRef.current === '3d') {
-          if (mixer && playingRef.current) {
-            mixer.update(dt * speedRef.current)
-            if (mainAction && mainClip && mainClip.duration > 0 && now - lastScrubSync > 90) {
-              lastScrubSync = now
-              const pct = Math.round(((mainAction.time % mainClip.duration) / mainClip.duration) * 100)
-              setScrubPct(pct)
-            }
+        if (mixer && playingRef.current) {
+          mixer.update(dt * speedRef.current)
+          if (mainAction && mainClip && mainClip.duration > 0 && now - lastScrubSync > 90) {
+            lastScrubSync = now
+            const pct = Math.round(((mainAction.time % mainClip.duration) / mainClip.duration) * 100)
+            setScrubPct(pct)
           }
-          controls.update()
-          renderer.render(scene, camera)
         }
+        nextControls.update()
+        nextRenderer.render(scene, camera)
         frame = requestAnimationFrame(tick)
       }
 
-      frame = requestAnimationFrame(tick)
-
-      cleanup = () => {
-        cancelAnimationFrame(frame)
-        resize.disconnect()
-        controls.dispose()
-        if (mixer) mixer.stopAllAction()
-        if (activeRoot) {
-          scene.remove(activeRoot)
-          disposeObject(activeRoot)
+      const syncLoop = () => {
+        if (disposed || modeRef.current !== '3d' || document.hidden) {
+          if (frame) {
+            cancelAnimationFrame(frame)
+            frame = 0
+          }
+          return
         }
-        staticGeos.forEach((g) => g.dispose())
-        staticMats.forEach((m) => m.dispose())
-        envTarget.dispose()
-        pmrem.dispose()
-        canvas.remove()
-        renderer.dispose()
-        loadModelFnRef.current = null
-        scrubHandlerRef.current = null
-        cameraPresetRef.current = null
+        if (!frame) {
+          prevNow = performance.now()
+          frame = requestAnimationFrame(tick)
+        }
       }
+
+      syncLoopRef.current = syncLoop
+      onVisibility = syncLoop
+      document.addEventListener('visibilitychange', syncLoop)
+      syncLoop()
     }
 
     void mount().catch(() => {
+      teardown()
       if (!disposed) {
         setWebglFailed(true)
         setLoading(false)
@@ -530,9 +639,8 @@ export function Exercise3DViewer({
 
     return () => {
       disposed = true
-      cleanup()
+      teardown()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasActivated3d])
 
   const handleScrub = (nextPct: number) => {

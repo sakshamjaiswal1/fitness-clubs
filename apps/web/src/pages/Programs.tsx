@@ -14,7 +14,7 @@ import {
   Users,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { useAuth } from '@clubs/auth/src/access'
+import { useAuth } from '@clubs/auth/src/context'
 import { DB_LIMITS, getQuotaStatus, templateLimitForKind } from '@config/dbLimits'
 import {
   calculateDailyNutritionTargets,

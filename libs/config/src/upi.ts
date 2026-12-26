@@ -14,7 +14,7 @@ export interface UpiPaymentLinkInput {
 }
 
 export interface PublicUpiPayUrlInput {
-  upiId: string
+  upiId?: string
   payeeName?: string
   amount?: number
   refCode?: string
@@ -87,10 +87,9 @@ export function buildPublicUpiPayUrl(input: PublicUpiPayUrlInput): string {
     origin = window.location.origin.replace(/\/+$/, '')
   }
 
+  // Security: never put payee UPI ID (`pa`) or payee name (`pn`) in public URL params.
+  // /pay-upi resolves the club's official UPI ID and club name exclusively from gym.catalog.
   const params = new URLSearchParams()
-  if (isValidUpiId(input.upiId)) {
-    params.set('pa', input.upiId.trim())
-  }
   if (typeof input.amount === 'number' && Number.isFinite(input.amount) && input.amount > 0) {
     params.set('am', Number.isInteger(input.amount) ? String(input.amount) : input.amount.toFixed(2))
   }
@@ -99,7 +98,6 @@ export function buildPublicUpiPayUrl(input: PublicUpiPayUrlInput): string {
   if (input.memberCode?.trim()) params.set('code', input.memberCode.trim().slice(0, 20))
   if (input.planName?.trim()) params.set('plan', input.planName.trim().slice(0, 60))
   if (input.dueDate?.trim()) params.set('due', input.dueDate.trim().slice(0, 20))
-  if (input.payeeName?.trim()) params.set('pn', input.payeeName.trim().slice(0, 60))
 
   const qs = params.toString()
   return `${origin}/pay-upi${qs ? `?${qs}` : ''}`

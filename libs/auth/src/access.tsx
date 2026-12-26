@@ -1,19 +1,9 @@
 import client from '#client'
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { supabase, slug } from '@clubs/api/src/supabase'
-
-type Access = {
-  session: Session | null
-  owner: boolean
-  loading: boolean
-  denied: boolean
-  pending: boolean
-  org: string
-}
-const empty: Access = { session: null, owner: false, loading: false, pending: false, denied: false, org: '' }
-const Context = createContext(empty)
+import { AuthContext, emptyAccess as empty } from './context'
 
 function Scope({ children }: { children: ReactNode }) {
   const [cache] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 30000, retry: 1 } } }))
@@ -82,9 +72,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
   return (
-    <Context.Provider value={access}>
+    <AuthContext.Provider value={access}>
       <Scope key={[access.org, access.session?.user.id, access.owner].join(':')}>{children}</Scope>
-    </Context.Provider>
+    </AuthContext.Provider>
   )
 }
-export const useAuth = () => useContext(Context)

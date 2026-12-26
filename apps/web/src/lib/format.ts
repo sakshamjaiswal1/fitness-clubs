@@ -1,7 +1,12 @@
 import client from '#client'
 import { addMonths, differenceInCalendarDays, format, parseISO } from 'date-fns'
+export { parseRupeeInt, sanitizeRupeeInput } from '@config/money'
 
 const TZ = 'Asia/Kolkata'
+
+export const DUE_GRACE_DAYS = 3
+
+export const openReceipt = (no: number) => window.open(`/admin/receipt/${no}`, '_blank', 'noopener')
 
 export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
 export const inrCompact = (n: number) =>

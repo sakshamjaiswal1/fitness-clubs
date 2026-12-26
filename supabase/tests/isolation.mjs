@@ -135,27 +135,27 @@ assert((await query('select * from gym.audit_logs')).length > 0)
 await assert.rejects(db.query('select gym.set_staff_active($1,false)', [users[3].id]))
 
 // --- Gym OS Expansion Isolation & Atomic RPC Tests ---
-// 1. Public website enquiry (anon) + honeypot + tenant scoping
+// 1. Public website enquiry (anon) + honeypot + no phone oracle + tenant scoping
 await exec('set role anon')
 const [enq] = await query(
   "select gym.submit_enquiry('all-fitness', $1::jsonb) res",
   [JSON.stringify({ full_name: 'Rohan Sharma', phone: '9876543210', goal: 'fat_loss', preferred_slot: 'morning', interested_plan: 'Complete' })],
 )
-assert.equal(enq.res.ok, true)
-assert.equal(enq.res.duplicate, false)
-// Duplicate within 10 mins returns same id
+assert.deepEqual(enq.res, { ok: true })
+assert.equal('id' in enq.res, false)
+assert.equal('duplicate' in enq.res, false)
+// Duplicate within 10 mins silently returns { ok: true } without leaking id/duplicate or inserting a 2nd row
 const [enqDup] = await query(
   "select gym.submit_enquiry('all-fitness', $1::jsonb) res",
   [JSON.stringify({ full_name: 'Rohan Sharma', phone: '+91 98765-43210', goal: 'fat_loss' })],
 )
-assert.equal(enqDup.res.duplicate, true)
-assert.equal(enqDup.res.id, enq.res.id)
+assert.deepEqual(enqDup.res, { ok: true })
 // Honeypot silently drops spam without creating row
 const [botEnq] = await query(
   "select gym.submit_enquiry('all-fitness', $1::jsonb) res",
   [JSON.stringify({ full_name: 'Spam Bot', phone: '9999999999', website_hp: 'http://spam.invalid' })],
 )
-assert.equal(botEnq.res.ok, true)
+assert.deepEqual(botEnq.res, { ok: true })
 await assert.rejects(db.query("select gym.submit_enquiry('unknown-club', $1::jsonb)", [JSON.stringify({ full_name: 'Bad', phone: '9876543210' })]))
 await assert.rejects(db.query("select gym.submit_enquiry('all-fitness', $1::jsonb)", [JSON.stringify({ full_name: 'A', phone: '123' })]))
 
@@ -170,16 +170,18 @@ await login(0)
 assert.equal((await query('update gym.settings set website=$1 returning *', [expandedPage])).length, 1)
 
 // 3. Lead visibility (only All Fitness sees Rohan; Tejaswini sees 0) & atomic conversion
-assert.equal((await query('select * from gym.leads')).length, 1)
+const afLeads = await query('select id from gym.leads')
+assert.equal(afLeads.length, 1)
+const leadId = afLeads[0].id
 await login(2)
 assert.equal((await query('select * from gym.leads')).length, 0)
-await assert.rejects(db.query('select gym.convert_lead($1)', [enq.res.id]))
+await assert.rejects(db.query('select gym.convert_lead($1)', [leadId]))
 
 await login(1) // AF staff can convert AF lead
-const [conv] = await query('select gym.convert_lead($1, $2) res', [enq.res.id, 'male'])
+const [conv] = await query('select gym.convert_lead($1, $2) res', [leadId, 'male'])
 assert.equal(conv.res.already_converted, false)
 assert.equal(conv.res.member_no, 2)
-assert.equal((await query('select status from gym.leads where id=$1', [enq.res.id]))[0].status, 'converted')
+assert.equal((await query('select status from gym.leads where id=$1', [leadId]))[0].status, 'converted')
 // Staff cannot delete leads
 assert.equal((await query('delete from gym.leads returning id')).length, 0)
 
@@ -211,11 +213,42 @@ await login(1) // AF staff cannot read owner expenses, sees AF's seeded Wayu + C
 assert.equal((await query('select * from gym.expenses')).length, 0)
 assert.equal((await query('select * from gym.trainers')).length, 2)
 
-// 6. Membership Freeze atomic RPC + cross-org denial
-const [frozen] = await query('select gym.freeze_membership($1, 10, $2) res', [first.result.membershipId, 'Out of town'])
+// 6. Membership Freeze atomic RPC: blocks expired plans, enforces staff 30d / owner 90d caps, supports idempotency, denies cross-org
+await assert.rejects(
+  db.query('select gym.freeze_membership($1, 10, $2)', [first.result.membershipId, 'Expired plan rejected']),
+  /expired/i,
+)
+// Create an active membership (starts today in IST) to test active freeze caps & idempotency
+const todayIst = (await query("select (now() at time zone 'Asia/Kolkata')::date::text d"))[0].d
+const [activeSale] = await query(sale, [
+  crypto.randomUUID(),
+  { ...ms, start_date: todayIst, months: 3, discount: 0 },
+  null,
+])
+const activeMsId = activeSale.result.membershipId
+const freezeReqId = crypto.randomUUID()
+const [frozen] = await query('select gym.freeze_membership($1, 10, $2, $3) res', [activeMsId, 'Out of town', freezeReqId])
 assert.equal(frozen.res.days, 10)
+assert.equal(frozen.res.total_frozen_days, 10)
+// Replaying same request_id is idempotent and does not double-extend
+const [frozenReplay] = await query('select gym.freeze_membership($1, 10, $2, $3) res', [activeMsId, 'Out of town', freezeReqId])
+assert.deepEqual(frozenReplay.res, frozen.res)
 assert.equal((await query('select * from gym.membership_freezes')).length, 1)
-await assert.rejects(db.query('select gym.freeze_membership($1, 120, $2)', [first.result.membershipId, 'Too long']))
+// Staff cannot exceed 30d cumulative freeze limit (10 used + 25 = 35 > 30)
+await assert.rejects(
+  db.query('select gym.freeze_membership($1, 25, $2)', [activeMsId, 'Exceeds staff cap']),
+  /owner approval/i,
+)
+await assert.rejects(db.query('select gym.freeze_membership($1, 120, $2)', [activeMsId, 'Too long']))
+// Owner can freeze up to 90d cumulative, and >90d is rejected
+await login(0)
+const [ownerFreeze] = await query('select gym.freeze_membership($1, 80, $2) res', [activeMsId, 'Medical hold'])
+assert.equal(ownerFreeze.res.days, 80)
+assert.equal(ownerFreeze.res.total_frozen_days, 90)
+await assert.rejects(
+  db.query('select gym.freeze_membership($1, 1, $2)', [activeMsId, 'Exceeds 90d cap']),
+  /90 days/i,
+)
 
 await login(2) // Tejaswini owner cannot see AF metrics, programs, expenses, trainers, freezes, or freeze AF membership
 assert.equal((await query('select * from gym.member_metrics')).length, 0)
@@ -224,7 +257,7 @@ assert.equal((await query('select * from gym.expenses')).length, 0)
 const tfTrainers = await query('select full_name from gym.trainers')
 assert.deepEqual(tfTrainers.map((t) => t.full_name), ['Wayu'])
 assert.equal((await query('select * from gym.membership_freezes')).length, 0)
-await assert.rejects(db.query('select gym.freeze_membership($1, 5, $2)', [first.result.membershipId, 'Cross org']))
+await assert.rejects(db.query('select gym.freeze_membership($1, 5, $2)', [activeMsId, 'Cross org']))
 
 // Verify peak-hours attendance view works and stays org-scoped
 assert((await query('select * from gym.hourly_attendance')).length >= 1)
@@ -398,6 +431,22 @@ await assert.rejects(
     JSON.stringify({ ...baseWebsite, reels: [{ id: 'x2', title: 'Bad', instagramUrl: 'https://evil.example/reel/123456/' }] }),
   ]),
 )
+// Reject protocol-relative // URLs and off-host videoUrl values (P2-2)
+await assert.rejects(
+  db.query('update gym.settings set website=$1::jsonb', [
+    JSON.stringify({ ...baseWebsite, reels: [{ id: 'x3', title: 'Proto rel', videoUrl: '//evil.example/a.mp4' }] }),
+  ]),
+)
+await assert.rejects(
+  db.query('update gym.settings set website=$1::jsonb', [
+    JSON.stringify({ ...baseWebsite, reels: [{ id: 'x4', title: 'Off-host video', videoUrl: 'https://evil.example/a.mp4' }] }),
+  ]),
+)
+await assert.rejects(
+  db.query('update gym.settings set website=$1::jsonb', [
+    JSON.stringify({ ...baseWebsite, reels: [{ id: 'x5', title: 'Proto rel poster', posterUrl: '//evil.example/a.jpg', instagramUrl: 'https://www.instagram.com/reel/C8xYz123AbC/' }] }),
+  ]),
+)
 await assert.rejects(
   db.query('update gym.settings set website=$1::jsonb', [
     JSON.stringify({
@@ -468,7 +517,7 @@ await assert.rejects(
   /limit reached/i,
 )
 
-// 8b. Program template quota: 15 per kind per club
+// 8b. Program template quota: 15 per kind per club + UPDATE kind bypass blocked (P1-7)
 const currentWorkouts = (await query("select count(*)::int n from gym.program_templates where kind='workout'"))[0].n
 for (let i = currentWorkouts + 1; i <= 15; i++) {
   await query(
@@ -482,6 +531,12 @@ await assert.rejects(
     "insert into gym.program_templates(kind,title,goal,level,schedule) values('workout','Overflow Workout 16','general','beginner',$1::jsonb)",
     [JSON.stringify([{ label: 'Day 1', items: ['Squat 3x10'] }])],
   ),
+  /limit reached/i,
+)
+// Updating a diet template's kind to 'workout' must ALSO be blocked when workout quota is 15/15
+const [oneDietTpl] = await query("select id from gym.program_templates where kind='diet' limit 1")
+await assert.rejects(
+  db.query("update gym.program_templates set kind='workout' where id=$1", [oneDietTpl.id]),
   /limit reached/i,
 )
 // Schedule CHECK constraint rejects > 14 blocks
@@ -515,6 +570,92 @@ await assert.rejects(
   ),
   /limit reached/i,
 )
+
+// 8d. Atomic assign_member_program RPC allows staff to cleanly replace oldest plan at 3/3 quota (P1-5)
+const [oldestDiet] = await query(
+  "select id from gym.member_programs where member_id=$1 and kind='diet' order by created_at asc limit 1",
+  [members[0].id],
+)
+const [swapped] = await query(
+  "select (gym.assign_member_program($1, null, null, 'diet', 'Swapped Diet', $2::jsonb, '{}'::jsonb, 'Replaced oldest', $3)).title t",
+  [members[0].id, JSON.stringify([{ label: 'Meal 1', items: ['Eggs + Oats'] }]), oldestDiet.id],
+)
+assert.equal(swapped.t, 'Swapped Diet')
+assert.equal(
+  (await query("select count(*)::int n from gym.member_programs where member_id=$1 and kind='diet'", [members[0].id]))[0].n,
+  3,
+)
+// Staff cannot assign_member_program for another branch or another org
+await assert.rejects(
+  db.query(
+    "select gym.assign_member_program($1, null, null, 'diet', 'Cross branch', $2::jsonb, '{}'::jsonb, null, null)",
+    [afBranch2Member.id, JSON.stringify([{ label: 'Meal 1', items: ['Oats'] }])],
+  ),
+)
+await assert.rejects(
+  db.query(
+    "select gym.assign_member_program($1, null, null, 'diet', 'Cross org', $2::jsonb, '{}'::jsonb, null, null)",
+    [members[1].id, JSON.stringify([{ label: 'Meal 1', items: ['Oats'] }])],
+  ),
+)
+
+// 9. Multi-branch FK trigger resolves branch_id from gym.members even when a new branch sorts before Main (P1-10)
+await exec('reset role')
+await query("insert into gym.branches(organization_id,name) values($1,'A-North Annex')", [clubs[0].id])
+await login(0) // AF owner inserts directly into attendance, member_metrics, member_programs, member_nutrition_logs for a Main-branch member
+assert.equal(
+  (await query('insert into gym.attendance(member_id) values($1) returning branch_id', [members[0].id]))[0].branch_id,
+  clubs[0].branch,
+)
+assert.equal(
+  (await query('insert into gym.member_metrics(member_id,weight_kg) values($1,79.2) returning branch_id', [members[0].id]))[0].branch_id,
+  clubs[0].branch,
+)
+assert.equal(
+  (
+    await query(
+      "insert into gym.member_nutrition_logs(member_id,logged_on,total_kcal) values($1,'2026-12-17',1800) returning branch_id",
+      [members[0].id],
+    )
+  )[0].branch_id,
+  clubs[0].branch,
+)
+// Verify null-safe gym.directory (P2-6)
+assert((await query('select gym.directory(null, null, null) d'))[0].d.total >= 1)
+
+// 10. Instagram sync cooldown & error scrubbing (P0-3 / P1-6)
+await exec('reset role; set role service_role;')
+const [claim1] = await query('select gym.sync_claim_instagram_run($1, 60) res', [clubs[0].id])
+assert.equal(claim1.res.allowed, true)
+const [claim2] = await query('select gym.sync_claim_instagram_run($1, 60) res', [clubs[0].id])
+assert.equal(claim2.res.allowed, false)
+assert(claim2.res.retry_after > 0)
+await query(
+  "select gym.sync_record_instagram_result($1, 0, 'Meta fetch failed https://graph.instagram.com/me?access_token=SUPERSECRET123')",
+  [clubs[0].id],
+)
+await login(0)
+const [scrubbed] = await query('select gym.instagram_sync_status() s')
+assert.equal(scrubbed.s.last_error.includes('SUPERSECRET123'), false)
+// Non-service_role cannot call sync_claim_instagram_run
+await assert.rejects(db.query('select gym.sync_claim_instagram_run($1, 60)', [clubs[0].id]))
+
+// 11. Public enquiry hourly rate limit cap (30/hr per org) (P0-4)
+await exec('set role anon')
+for (let i = 1; i <= 30; i++) {
+  const phone = `980000${String(i).padStart(4, '0')}`
+  const [r] = await query("select gym.submit_enquiry('tejaswini', $1::jsonb) res", [
+    JSON.stringify({ full_name: `Trial User ${i}`, phone, goal: 'general' }),
+  ])
+  assert.deepEqual(r.res, { ok: true })
+}
+await assert.rejects(
+  db.query("select gym.submit_enquiry('tejaswini', $1::jsonb)", [
+    JSON.stringify({ full_name: 'Trial Overflow', phone: '9800009999', goal: 'general' }),
+  ]),
+  /too many trial requests/i,
+)
+await login(1)
 
 const [nlog] = await query(
   "insert into gym.member_nutrition_logs(member_id,logged_on,target_kcal,target_protein_g,water_l,target_steps,steps,walking_mins,meals,total_kcal,total_protein_g) values($1,'2026-12-16',1655,105,3.5,10000,7500,55,$2::jsonb,480,29) returning *",

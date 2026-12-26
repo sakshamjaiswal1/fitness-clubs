@@ -1,3 +1,4 @@
+import client from '#client'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -621,7 +622,7 @@ function QrScannerPanel({ onCode }: { onCode: (raw: string) => Promise<QrScanFee
           autoFocus
           value={manual}
           onChange={(e) => setManual(e.target.value)}
-          placeholder="Scan QR payload or enter AF-0001 / TF-0001..."
+          placeholder={`Scan QR payload or enter ${client.prefix}-0001...`}
           className="font-mono"
         />
         <Button type="submit">Scan</Button>

@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Loader2,
   MessageCircle,
   PhoneCall,
   QrCode,
@@ -33,13 +34,14 @@ export default function PublicUpiPayPage() {
   const [copied, setCopied] = useState(false)
   const [downloading, setDownloading] = useState(false)
 
-  const officialUpi = isValidUpiId(catalog.upiId) ? catalog.upiId.trim() : ''
-  const paramUpi = (searchParams.get('pa') || searchParams.get('vpa') || '').trim()
-  const upiId = officialUpi || (isValidUpiId(paramUpi) ? paramUpi : '')
+  // Security (fail-closed): NEVER accept payee UPI (`pa`/`vpa`) or payee name (`pn`) from URL params.
+  // Only render UPI payment actions once gym.catalog confirms this club's official saved UPI ID.
+  const officialUpi = catalog.loaded && isValidUpiId(catalog.upiId) ? catalog.upiId.trim() : ''
+  const upiId = officialUpi
   const verifiedClubUpi = Boolean(officialUpi)
 
   const clubName = catalog.site.name || client.name
-  const payeeName = officialUpi ? clubName : (searchParams.get('pn') || clubName).trim().slice(0, 60)
+  const payeeName = clubName
   const rawAmount = Number(searchParams.get('am') || searchParams.get('amount') || '0')
   const amount = Number.isFinite(rawAmount) && rawAmount > 0 && rawAmount <= 1_000_000 ? rawAmount : 0
   const refCode = (searchParams.get('ref') || searchParams.get('inv') || '').trim().slice(0, 35)
@@ -125,10 +127,12 @@ export default function PublicUpiPayPage() {
             <ArrowLeft className="size-3.5" />
             {client.shortName}
           </Link>
-          <span className="inline-flex items-center gap-1 rounded-full border border-lime/30 bg-lime/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-lime uppercase">
-            <ShieldCheck className="size-3" />
-            {verifiedClubUpi ? 'Verified Official UPI' : 'Direct UPI Pay'}
-          </span>
+          {verifiedClubUpi && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-lime/30 bg-lime/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-lime uppercase">
+              <ShieldCheck className="size-3" />
+              Verified Official UPI
+            </span>
+          )}
         </div>
 
         <article className="panel overflow-hidden border-line shadow-[0_28px_80px_-24px_color-mix(in_srgb,var(--color-black)_85%,transparent)]">
@@ -152,15 +156,27 @@ export default function PublicUpiPayPage() {
             </div>
           </header>
 
-          {!upiId ? (
+          {catalog.loading ? (
+            <div className="flex flex-col items-center justify-center gap-3 p-8 text-center" role="status">
+              <Loader2 className="size-7 animate-spin text-primary" />
+              <div className="space-y-1">
+                <h2 className="font-display text-lg font-semibold uppercase">Verifying Official Club UPI…</h2>
+                <p className="text-xs text-mute">Loading verified payment details for {clubName}.</p>
+              </div>
+            </div>
+          ) : !upiId ? (
             <div className="space-y-4 p-6 text-center">
               <div className="mx-auto grid size-14 place-items-center rounded-2xl border border-line bg-steel text-amber">
                 <QrCode className="size-7" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-semibold uppercase">UPI Desk Not Configured Yet</h2>
+                <h2 className="font-display text-xl font-semibold uppercase">
+                  {catalog.error ? 'Could Not Verify Official UPI' : 'UPI Desk Not Configured Yet'}
+                </h2>
                 <p className="text-xs leading-relaxed text-mute">
-                  Ask the club front desk to save their official UPI ID in Settings, or pay directly at reception.
+                  {catalog.error
+                    ? 'We could not load the verified club UPI ID right now. Refresh to retry or pay directly at reception.'
+                    : 'Ask the club front desk to save their official UPI ID in Settings, or pay directly at reception.'}
                 </p>
               </div>
               {clubPhoneDigits && (

@@ -230,6 +230,7 @@ export type ReceiptData = Payment & {
 export const useReceipt = (receiptNo: number) =>
   useQuery({
     queryKey: ['receipt', receiptNo],
+    enabled: Number.isInteger(receiptNo) && receiptNo > 0,
     queryFn: async () => {
       const p = unwrap<Payment & { members: Member }>(
         await supabase.from('payments').select('*, members(*)').eq('receipt_no', receiptNo).single(),
@@ -365,7 +366,7 @@ export const useCheckOut = () => {
   const invalidate = useInvalidate()
   return useMutation({
     mutationFn: async (attendanceId: string) =>
-      unwrap(await supabase.from('attendance').update({ check_out: new Date().toISOString() }).eq('id', attendanceId)),
+      unwrap<BulkCheckOutResult>(await supabase.rpc('bulk_check_out', { p_attendance_ids: [attendanceId] })),
     onSuccess: invalidate,
   })
 }
@@ -681,12 +682,20 @@ export const useAssignMemberProgram = () => {
       meta?: ProgramMeta
       notes: string | null
       replaceId?: string | null
-    }) => {
-      if (replaceId) {
-        unwrap(await supabase.from('member_programs').delete().eq('id', replaceId))
-      }
-      return unwrap<MemberProgram>(await supabase.from('member_programs').insert(values).select().single())
-    },
+    }) =>
+      unwrap<MemberProgram>(
+        await supabase.rpc('assign_member_program', {
+          p_member_id: values.member_id,
+          p_template_id: values.template_id,
+          p_trainer_id: values.trainer_id,
+          p_kind: values.kind,
+          p_title: values.title,
+          p_schedule: values.schedule,
+          p_meta: values.meta ?? {},
+          p_notes: values.notes,
+          p_replace_id: replaceId ?? null,
+        }),
+      ),
     onSuccess: invalidate,
   })
 }
@@ -823,9 +832,24 @@ export const useMemberFreezes = (memberId: string | undefined) =>
 export const useFreezeMembership = () => {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async ({ membershipId, days, reason }: { membershipId: string; days: number; reason: string }) =>
+    mutationFn: async ({
+      membershipId,
+      days,
+      reason,
+      requestId,
+    }: {
+      membershipId: string
+      days: number
+      reason: string
+      requestId?: string
+    }) =>
       unwrap<{ membership_id: string; old_end_date: string; new_end_date: string; days: number }>(
-        await supabase.rpc('freeze_membership', { p_membership_id: membershipId, p_days: days, p_reason: reason }),
+        await supabase.rpc('freeze_membership', {
+          p_membership_id: membershipId,
+          p_days: days,
+          p_reason: reason,
+          p_request_id: requestId ?? null,
+        }),
       ),
     onSuccess: invalidate,
   })
