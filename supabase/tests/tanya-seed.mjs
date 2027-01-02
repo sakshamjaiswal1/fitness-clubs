@@ -1,6 +1,6 @@
-// Rehearses supabase/seeds/tejaswini_demo_6m.sql in PGlite.
+// Rehearses supabase/seeds/tanya_demo_6m.sql in PGlite.
 // Proves: All Fitness rows are byte-for-byte unchanged, re-runs are idempotent,
-// pre-existing Tejaswini rows survive, and the removal script cleans up.
+// pre-existing Tanya Fitness rows survive, and the removal script cleans up.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync, readdirSync } from 'node:fs'
 import assert from 'node:assert/strict'
@@ -30,14 +30,14 @@ const clubs = await query(
   'select o.id,o.slug,b.id as branch from gym.organizations o join gym.branches b on b.organization_id=o.id order by slug',
 )
 const af = clubs.find((c) => c.slug === 'all-fitness')
-const tf = clubs.find((c) => c.slug === 'tejaswini')
+const tf = clubs.find((c) => c.slug === 'tanya')
 const sessions = {}
 for (const c of clubs) {
-  await query("update gym.settings set admission_fee=$2 where organization_id=$1", [c.id, c.slug === 'tejaswini' ? 300 : 500])
+  await query("update gym.settings set admission_fee=$2 where organization_id=$1", [c.id, c.slug === 'tanya' ? 300 : 500])
   await query("insert into gym.plans values($1,'complete','Complete','Gym',$2,2,true),($1,'strength','Strength','Gym',500,1,$3)", [
     c.id,
-    c.slug === 'tejaswini' ? 1000 : 800,
-    c.slug !== 'tejaswini',
+    c.slug === 'tanya' ? 1000 : 800,
+    c.slug !== 'tanya',
   ])
   for (const role of ['owner', 'staff']) {
     const [{ id }] = await query('insert into auth.users default values returning id')
@@ -49,7 +49,7 @@ for (const c of clubs) {
     const [s] = await query('insert into auth.sessions(user_id) values($1) returning id', [id])
     sessions[c.slug + role] = { id, sid: s.id }
   }
-  // Pre-existing data in both clubs (All Fitness = live client, Tejaswini = earlier demo rows)
+  // Pre-existing data in both clubs (All Fitness = live client, Tanya Fitness = earlier demo rows)
   const [m] = await query(
     "insert into gym.members(organization_id,branch_id,member_no,full_name,phone) values($1,$2,1,'Existing Member','9999999999') returning id",
     [c.id, c.branch],
@@ -87,8 +87,8 @@ const snapshot = async (org) => {
   return out
 }
 
-const seed = readFileSync('supabase/seeds/tejaswini_demo_6m.sql', 'utf8')
-const remove = readFileSync('supabase/seeds/tejaswini_demo_6m_remove.sql', 'utf8')
+const seed = readFileSync('supabase/seeds/tanya_demo_6m.sql', 'utf8')
+const remove = readFileSync('supabase/seeds/tanya_demo_6m_remove.sql', 'utf8')
 const afBefore = await snapshot(af.id)
 
 const t0 = Date.now()
@@ -148,8 +148,8 @@ for (const k of ['members', 'memberships', 'payments', 'attendance', 'leads', 'm
   assert.equal(second[k], first[k], `re-run changed ${k}`)
 assert.equal(second.members, 65)
 
-// App-facing reads as the Tejaswini owner and staff
-for (const who of ['tejaswiniowner', 'tejaswinistaff']) {
+// App-facing reads as the Tanya Fitness owner and staff
+for (const who of ['tanyaowner', 'tanyastaff']) {
   await exec(`reset role; set test.uid='${sessions[who].id}'; set test.sid='${sessions[who].sid}'; set role authenticated;`)
   const [dir] = await query("select gym.directory('', 'all', 0) d")
   assert.equal(dir.d.counts.all, 63)
@@ -159,7 +159,7 @@ for (const who of ['tejaswiniowner', 'tejaswinistaff']) {
   assert.ok((await query('select * from gym.member_nutrition_logs')).length > 0)
   assert.equal((await query('select * from gym.members where organization_id<>$1', [tf.id])).length, 0)
   const exp = await query('select * from gym.monthly_expenses')
-  assert.ok(who === 'tejaswiniowner' ? exp.length >= 6 : exp.length === 0)
+  assert.ok(who === 'tanyaowner' ? exp.length >= 6 : exp.length === 0)
 }
 await exec('reset role')
 // All Fitness owner still sees only its single pre-existing member
@@ -177,4 +177,4 @@ assert.equal(after.attendance, 1)
 assert.equal(after.expenses, 1)
 assert.equal(after.leads, 0)
 assert.equal(after.trainers, 1)
-console.log('tejaswini seed rehearsal passed')
+console.log('tanya seed rehearsal passed')

@@ -9,11 +9,11 @@ One Nx project, web, runs a Vite React single-page application. The landing page
 | Task | Command |
 | --- | --- |
 | Develop All Fitness | `npm run dev` |
-| Develop Tejaswini | `npx nx serve web --mode=dev.tejaswini` |
+| Develop Tanya Fitness | `npx nx serve web --mode=dev.tanya` |
 | Build All Fitness | `npm run build` |
-| Build Tejaswini | `npm run build -- --mode=prod.tejaswini` |
+| Build Tanya Fitness | `npm run build -- --mode=prod.tanya` |
 | Preview All Fitness | `npm start` |
-| Preview Tejaswini | `npm start -- --mode=prod.tejaswini` |
+| Preview Tanya Fitness | `npm start -- --mode=prod.tanya` |
 | Check source and themes | `npm test && npm run lint` |
 | Check both production outputs after building | `npm run verify:builds` |
 
@@ -23,7 +23,7 @@ Use http://localhost:5180/ and http://localhost:5180/admin during development. D
 
 Both brands use VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY from the root .env or build environment. The Nx mode selects the brand. Staff sign in with their assigned email and fixed password. The example.com addresses are login names only and cannot receive email resets. Each login belongs to one organization with one or more branch assignments. Owner access covers every branch in that organization. Session checks and database policies enforce active membership.
 
-The owner controls pricing, settings, deletions, archiving, audit history and enabling or disabling staff. Staff can manage members, attendance, discounts, payments and reports. The public catalog publishes the club phone, address, name and active prices. Verify these values before enabling public access. Tejaswini launched with one active ₹1,000 monthly membership and a personal training enquiry. Check the live catalog for current prices. Confirm UPI separately if the source settings lack that column.
+The owner controls pricing, settings, deletions, archiving, audit history and enabling or disabling staff. Staff can manage members, attendance, discounts, payments and reports. The public catalog publishes the club phone, address, name and active prices. Verify these values before enabling public access. Tanya Fitness launched with one active ₹1,000 monthly membership and a personal training enquiry. Check the live catalog for current prices. Confirm UPI separately if the source settings lack that column.
 
 ## Database operations
 

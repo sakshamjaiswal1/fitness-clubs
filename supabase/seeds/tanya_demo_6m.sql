@@ -1,13 +1,13 @@
--- Tejaswini Fitness · 6-month synthetic demo dataset
+-- Tanya Fitness · 6-month synthetic demo dataset
 -- ------------------------------------------------------------------
--- SCOPE: writes ONLY rows whose organization is slug = 'tejaswini'.
+-- SCOPE: writes ONLY rows whose organization is slug = 'tanya'.
 --        All Fitness (and any other organization) is never read for writes,
 --        updated or deleted. Every statement filters on v_org.
 -- SAFE TO RE-RUN: seeded rows use deterministic IDs (md5 of a tag) and are
 --        removed first, then regenerated relative to "today" in IST.
---        Pre-existing Tejaswini rows that were not created by this script
+--        Pre-existing Tanya Fitness rows that were not created by this script
 --        are left untouched.
--- REMOVE: run supabase/seeds/tejaswini_demo_6m_remove.sql
+-- REMOVE: run supabase/seeds/tanya_demo_6m_remove.sql
 -- NOT A MIGRATION: this file is intentionally outside supabase/migrations so
 --        it never runs against other tenants or in schema pipelines.
 -- Data is synthetic: names, phones and addresses are fabricated.
@@ -98,10 +98,10 @@ declare
   slots text[] := array['morning','midday','evening','evening','flexible'];
 begin
   ---------------------------------------------------------------- scope
-  select id into v_org from gym.organizations where slug = 'tejaswini';
-  if v_org is null then raise exception 'Tejaswini organization (slug tejaswini) not found'; end if;
+  select id into v_org from gym.organizations where slug = 'tanya';
+  if v_org is null then raise exception 'Tanya Fitness organization (slug tanya) not found'; end if;
   select id into v_branch from gym.branches where organization_id = v_org order by name, id limit 1;
-  if v_branch is null then raise exception 'Tejaswini has no branch'; end if;
+  if v_branch is null then raise exception 'Tanya Fitness has no branch'; end if;
   select user_id into v_owner from gym.organization_users where organization_id = v_org and role = 'owner' order by login_id limit 1;
   select user_id into v_staff from gym.organization_users where organization_id = v_org and role = 'staff' order by login_id limit 1;
   v_staff := coalesce(v_staff, v_owner);
@@ -112,10 +112,10 @@ begin
   select monthly_price into v_price_complete from gym.plans where organization_id = v_org and id = 'complete';
   -- the older "strength" plan is only used for early history when it is still active for this club
   select monthly_price into v_price_strength from gym.plans where organization_id = v_org and id = 'strength' and active;
-  if v_price_complete is null then raise exception 'Tejaswini plan "complete" missing'; end if;
+  if v_price_complete is null then raise exception 'Tanya Fitness plan "complete" missing'; end if;
   v_span := v_today - v_start - 1;
 
-  ---------------------------------------------------------------- cleanup previous run (Tejaswini only)
+  ---------------------------------------------------------------- cleanup previous run (Tanya Fitness only)
   delete from gym.leads where organization_id = v_org
     and id in (select md5(c_tag || ':lead:' || g)::uuid from generate_series(1, 400) g);
   delete from gym.members where organization_id = v_org
@@ -377,10 +377,10 @@ declare
   slots text[] := array['morning','midday','evening','evening','flexible'];
 begin
   ---------------------------------------------------------------- scope
-  select id into v_org from gym.organizations where slug = 'tejaswini';
-  if v_org is null then raise exception 'Tejaswini organization (slug tejaswini) not found'; end if;
+  select id into v_org from gym.organizations where slug = 'tanya';
+  if v_org is null then raise exception 'Tanya Fitness organization (slug tanya) not found'; end if;
   select id into v_branch from gym.branches where organization_id = v_org order by name, id limit 1;
-  if v_branch is null then raise exception 'Tejaswini has no branch'; end if;
+  if v_branch is null then raise exception 'Tanya Fitness has no branch'; end if;
   select user_id into v_owner from gym.organization_users where organization_id = v_org and role = 'owner' order by login_id limit 1;
   select user_id into v_staff from gym.organization_users where organization_id = v_org and role = 'staff' order by login_id limit 1;
   v_staff := coalesce(v_staff, v_owner);
@@ -391,7 +391,7 @@ begin
   select monthly_price into v_price_complete from gym.plans where organization_id = v_org and id = 'complete';
   -- the older "strength" plan is only used for early history when it is still active for this club
   select monthly_price into v_price_strength from gym.plans where organization_id = v_org and id = 'strength' and active;
-  if v_price_complete is null then raise exception 'Tejaswini plan "complete" missing'; end if;
+  if v_price_complete is null then raise exception 'Tanya Fitness plan "complete" missing'; end if;
   v_span := v_today - v_start - 1;
 
   perform setseed(0.5151);
@@ -537,10 +537,10 @@ declare
   slots text[] := array['morning','midday','evening','evening','flexible'];
 begin
   ---------------------------------------------------------------- scope
-  select id into v_org from gym.organizations where slug = 'tejaswini';
-  if v_org is null then raise exception 'Tejaswini organization (slug tejaswini) not found'; end if;
+  select id into v_org from gym.organizations where slug = 'tanya';
+  if v_org is null then raise exception 'Tanya Fitness organization (slug tanya) not found'; end if;
   select id into v_branch from gym.branches where organization_id = v_org order by name, id limit 1;
-  if v_branch is null then raise exception 'Tejaswini has no branch'; end if;
+  if v_branch is null then raise exception 'Tanya Fitness has no branch'; end if;
   select user_id into v_owner from gym.organization_users where organization_id = v_org and role = 'owner' order by login_id limit 1;
   select user_id into v_staff from gym.organization_users where organization_id = v_org and role = 'staff' order by login_id limit 1;
   v_staff := coalesce(v_staff, v_owner);
@@ -551,7 +551,7 @@ begin
   select monthly_price into v_price_complete from gym.plans where organization_id = v_org and id = 'complete';
   -- the older "strength" plan is only used for early history when it is still active for this club
   select monthly_price into v_price_strength from gym.plans where organization_id = v_org and id = 'strength' and active;
-  if v_price_complete is null then raise exception 'Tejaswini plan "complete" missing'; end if;
+  if v_price_complete is null then raise exception 'Tanya Fitness plan "complete" missing'; end if;
   v_span := v_today - v_start - 1;
 
   perform setseed(0.6161);
@@ -823,10 +823,10 @@ declare
   slots text[] := array['morning','midday','evening','evening','flexible'];
 begin
   ---------------------------------------------------------------- scope
-  select id into v_org from gym.organizations where slug = 'tejaswini';
-  if v_org is null then raise exception 'Tejaswini organization (slug tejaswini) not found'; end if;
+  select id into v_org from gym.organizations where slug = 'tanya';
+  if v_org is null then raise exception 'Tanya Fitness organization (slug tanya) not found'; end if;
   select id into v_branch from gym.branches where organization_id = v_org order by name, id limit 1;
-  if v_branch is null then raise exception 'Tejaswini has no branch'; end if;
+  if v_branch is null then raise exception 'Tanya Fitness has no branch'; end if;
   select user_id into v_owner from gym.organization_users where organization_id = v_org and role = 'owner' order by login_id limit 1;
   select user_id into v_staff from gym.organization_users where organization_id = v_org and role = 'staff' order by login_id limit 1;
   v_staff := coalesce(v_staff, v_owner);
@@ -837,14 +837,14 @@ begin
   select monthly_price into v_price_complete from gym.plans where organization_id = v_org and id = 'complete';
   -- the older "strength" plan is only used for early history when it is still active for this club
   select monthly_price into v_price_strength from gym.plans where organization_id = v_org and id = 'strength' and active;
-  if v_price_complete is null then raise exception 'Tejaswini plan "complete" missing'; end if;
+  if v_price_complete is null then raise exception 'Tanya Fitness plan "complete" missing'; end if;
   v_span := v_today - v_start - 1;
 
   perform setseed(0.7171);
   ---------------------------------------------------------------- expenses (6 months, owner ledger)
   v_mon := date_trunc('month', v_start)::date;
   while v_mon <= v_today loop
-    -- recurring: skip a category if Tejaswini already has one that month
+    -- recurring: skip a category if Tanya Fitness already has one that month
     if not exists (select 1 from gym.expenses where organization_id = v_org and category = 'rent' and date_trunc('month', spent_on) = v_mon) and v_mon + 2 <= v_today and v_mon + 2 >= v_start then
       v_exp := v_exp + 1;
       insert into gym.expenses(organization_id, branch_id, id, category, title, amount, spent_on, method, note, created_at)
@@ -943,6 +943,6 @@ begin
 
   drop table if exists pg_temp.seed_pay;
   drop table if exists pg_temp.seed_att;
-  raise notice 'Tejaswini demo seed complete (% members, window % → %)', c_members, v_start, v_today;
+  raise notice 'Tanya Fitness demo seed complete (% members, window % → %)', c_members, v_start, v_today;
 end
 $seed$;

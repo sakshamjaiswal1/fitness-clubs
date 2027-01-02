@@ -25,6 +25,6 @@ Most admin controls live in [web components](../apps/web/src/components/). Datab
 
 ## Trace a change
 
-**Example — change the Tejaswini membership price.** An owner edits the plan in Settings. The mutation updates the visible plan under database policy. Reload the public page and inspect the catalog response for that slug. The pricing component multiplies the monthly amount by the selected duration. Check a new sale against the current plan and confirm existing membership amounts are unchanged. If shipped fallback prices also need changing, update that client's JSON and rebuild. Verify All Fitness separately because the same plan ID can exist in both organizations.
+**Example — change the Tanya Fitness membership price.** An owner edits the plan in Settings. The mutation updates the visible plan under database policy. Reload the public page and inspect the catalog response for that slug. The pricing component multiplies the monthly amount by the selected duration. Check a new sale against the current plan and confirm existing membership amounts are unchanged. If shipped fallback prices also need changing, update that client's JSON and rebuild. Verify All Fitness separately because the same plan ID can exist in both organizations.
 
 **Example — add a report.** Start at Dashboard, follow its hook to the underlying view and check how the view preserves row-level security. Add a test with two organizations and a restricted branch assignment before displaying totals. Include a staff login in the review because owners can see more branches.
