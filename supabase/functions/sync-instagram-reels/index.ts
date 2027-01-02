@@ -22,7 +22,7 @@ const STATIC_ALLOWED_ORIGINS = new Set<string>([
 
 const ALLOWED_ORIGIN_PATTERNS = [
   /^https:\/\/[a-z0-9-]+\.shiftold\.in$/,
-  /^https:\/\/(?:fitness-clubs|tejaswinifitness)(?:-[a-z0-9-]+)?\.vercel\.app$/,
+  /^https:\/\/(?:fitness-clubs|tejaswinifitness|tanyafitness)(?:-[a-z0-9-]+)?\.vercel\.app$/,
   /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{2,5})?$/,
 ]
 

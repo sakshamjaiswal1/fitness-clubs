@@ -4,7 +4,7 @@
 
 ## Follow one request
 
-1. [Vite](../apps/web/vite.config.mts) resolves the build mode to a slug. For example, `prod.tejaswini` injects `VITE_CLUB_SLUG=tejaswini`, aliases `#client` and `#theme-client`, and emits one brand's assets. There is no runtime tenant picker.
+1. [Vite](../apps/web/vite.config.mts) resolves the build mode to a slug. For example, `prod.tanya` injects `VITE_CLUB_SLUG=tanya`, aliases `#client` and `#theme-client`, and emits one brand's assets. There is no runtime tenant picker.
 2. A visitor calls [gym.catalog](../libs/api/src/catalog.ts) with a slug. Anyone can request another active club's public catalog. Treat every returned field as public. The [website migration](../supabase/migrations/20261213152949_club_websites.sql) contains the current projection.
 3. On an admin route, [Admin](../apps/web/src/Admin.tsx) loads the auth layer. The [Supabase client](../libs/api/src/supabase.ts) targets schema `gym` and scopes browser session storage by Supabase hostname and club slug.
 4. [AuthProvider](../libs/auth/src/access.tsx) looks up the signed-in user in `organization_users`, joining organizations by the built slug. A missing match denies access and signs out locally. Auth events and a 60-second recheck refresh access. The React Query cache is recreated when organization, user or owner status changes.

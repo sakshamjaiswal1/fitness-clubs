@@ -21,7 +21,7 @@ create function auth.jwt() returns jsonb language sql stable as $$select '{}'::j
   assert.equal(
     (
       await db.query(
-        "select count(*)::int n from gym.members m join gym.organizations o on m.organization_id=o.id where o.slug='tejaswini'",
+        "select count(*)::int n from gym.members m join gym.organizations o on m.organization_id=o.id where o.slug='tanya'",
       )
     ).rows[0].n,
     0,

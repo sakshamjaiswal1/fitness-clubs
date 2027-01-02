@@ -9,7 +9,7 @@ From the fitness-clubs root use Node 22.18+ and `npm ci`. Run one development se
 | Client | Development | Production build | Output |
 | --- | --- | --- | --- |
 | All Fitness (AF) | `npm run dev` | `npm run build` | `dist/all-fitness` |
-| Tejaswini (TF) | `npx nx serve web --mode=dev.tejaswini` | `npm run build -- --mode=prod.tejaswini` | `dist/tejaswini` |
+| Tanya Fitness (TF) | `npx nx serve web --mode=dev.tanya` | `npm run build -- --mode=prod.tanya` | `dist/tanya` |
 
 [Vite config](../apps/web/vite.config.mts) reads process variables first, then root `.env`. Automatic env directory loading is disabled. Editing `.env.local` alone will not switch the backend. Restart after configuration changes.
 
@@ -36,7 +36,7 @@ Run from the repository root. Both outputs must exist before the last check.
 npm test
 npm run lint
 npm run build
-npm run build -- --mode=prod.tejaswini
+npm run build -- --mode=prod.tanya
 npm run verify:builds
 ```
 
@@ -45,7 +45,7 @@ npm run verify:builds
 | Production project | Mode | Domain |
 | --- | --- | --- |
 | fitness-clubs | prod.all-fitness | [allfitness.shiftold.in](https://allfitness.shiftold.in/) |
-| tejaswinifitness | prod.tejaswini | [tejaswinifitness.shiftold.in](https://tejaswinifitness.shiftold.in/) |
+| tejaswinifitness | prod.tanya | [tejaswinifitness.shiftold.in](https://tejaswinifitness.shiftold.in/) |
 
 Both projects track the same main branch. A push can release both. Keep [admin rewrites](../vercel.json) for direct links. For a shared schema change, test backward compatibility with both currently deployed builds before applying it once to the shared database. Release the frontend and verify each project's commit and alias independently.
 

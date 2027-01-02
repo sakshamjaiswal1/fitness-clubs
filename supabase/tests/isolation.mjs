@@ -47,7 +47,10 @@ for (const c of clubs) {
 const login = async (i) =>
   exec(`reset role; set test.uid='${users[i].id}'; set test.sid='${users[i].sid}';set role authenticated;`)
 await exec('set role anon')
-assert.equal((await query("select gym.catalog('tejaswini') c"))[0].c.plans.length, 0)
+assert.equal((await query("select gym.catalog('tanya') c"))[0].c.plans.length, 0)
+assert.equal((await query("select gym.catalog('tanya')->>'name' n"))[0].n, 'Tanya Fitness')
+// Legacy slug alias keeps stale bundles working during cutover
+assert.equal((await query("select gym.catalog('tejaswini')->>'name' n"))[0].n, 'Tanya Fitness')
 await assert.rejects(db.query('select * from gym.members'))
 const members = []
 for (const i of [0, 2]) {
@@ -118,7 +121,7 @@ await assert.rejects(db.query('update gym.settings set website=$1', [{ ...page, 
 assert.equal((await query('update gym.settings set website=$1 returning *', [page])).length, 1)
 await exec('set role anon')
 assert.deepEqual((await query("select gym.catalog('all-fitness') c"))[0].c.website, page)
-assert.deepEqual((await query("select gym.catalog('tejaswini') c"))[0].c.website, {})
+assert.deepEqual((await query("select gym.catalog('tanya') c"))[0].c.website, {})
 await login(2)
 assert.equal((await query('select * from gym.monthly_collections')).length, 0)
 await assert.rejects(db.query(sale, [crypto.randomUUID(), ms, pay]))
@@ -169,7 +172,7 @@ const expandedPage = {
 await login(0)
 assert.equal((await query('update gym.settings set website=$1 returning *', [expandedPage])).length, 1)
 
-// 3. Lead visibility (only All Fitness sees Rohan; Tejaswini sees 0) & atomic conversion
+// 3. Lead visibility (only All Fitness sees Rohan; Tanya Fitness sees 0) & atomic conversion
 const afLeads = await query('select id from gym.leads')
 assert.equal(afLeads.length, 1)
 const leadId = afLeads[0].id
@@ -250,7 +253,7 @@ await assert.rejects(
   /90 days/i,
 )
 
-await login(2) // Tejaswini owner cannot see AF metrics, programs, expenses, trainers, freezes, or freeze AF membership
+await login(2) // Tanya Fitness owner cannot see AF metrics, programs, expenses, trainers, freezes, or freeze AF membership
 assert.equal((await query('select * from gym.member_metrics')).length, 0)
 assert.equal((await query('select * from gym.member_programs')).length, 0)
 assert.equal((await query('select * from gym.expenses')).length, 0)
@@ -323,7 +326,7 @@ assert.equal(autoClosedPrior.exact, true)
 assert.equal(autoClosedPrior.auto_checked_out, true)
 assert.equal((await query('select check_out from gym.attendance where id=$1', [returnEvening.id]))[0].check_out, null)
 
-// Put an expired visit in Tejaswini too so we verify org-scoped gym.auto_checkout() only sweeps caller's org
+// Put an expired visit in Tanya Fitness too so we verify org-scoped gym.auto_checkout() only sweeps caller's org
 const [tfExpired] = await query(
   "insert into gym.attendance(organization_id,branch_id,member_id,check_in) values($1,$2,$3,'2026-12-11 09:00:00+05:30') returning id",
   [clubs[1].id, clubs[1].branch, members[1].id],
@@ -352,7 +355,7 @@ const [bulkInDup] = await query('select gym.bulk_check_in($1::uuid[]) res', [[me
 assert.equal(bulkInDup.res.checked_in, 0)
 assert.equal(bulkInDup.res.already_in, 2)
 
-// Cross-org Tejaswini owner cannot bulk check-out All Fitness open visits
+// Cross-org Tanya Fitness owner cannot bulk check-out All Fitness open visits
 await login(2)
 const [crossBulkOut] = await query('select gym.bulk_check_out($1::uuid[]) res', [bulkIn.res.ids])
 assert.equal(crossBulkOut.res.checked_out, 0)
@@ -476,7 +479,7 @@ assert.equal('access_token' in syncConn.s, false)
 await assert.rejects(db.query('select * from club_private.instagram_sync_configs'))
 await assert.rejects(db.query('select gym.sync_read_instagram_config($1)', [clubs[0].id]))
 
-await login(2) // Tejaswini owner cannot see All Fitness sync connection
+await login(2) // Tanya Fitness owner cannot see All Fitness sync connection
 const [tfSync] = await query('select gym.instagram_sync_status() s')
 assert.equal(tfSync.s.connected, false)
 assert.equal(tfSync.s.provider, null)
@@ -485,9 +488,9 @@ await exec('set role anon')
 await assert.rejects(db.query('select gym.instagram_sync_status()'))
 await assert.rejects(db.query('select gym.sync_read_instagram_config($1)', [clubs[0].id]))
 assert.equal((await query("select gym.catalog('all-fitness')->>'upi_id' u"))[0].u, 'af.club@upi')
-assert.equal((await query("select gym.catalog('tejaswini')->>'upi_id' u"))[0].u, '')
+assert.equal((await query("select gym.catalog('tanya')->>'upi_id' u"))[0].u, '')
 assert.equal((await query("select gym.catalog('all-fitness')->>'instagram_handle' u"))[0].u, 'vickysardar2551')
-assert.equal((await query("select gym.catalog('tejaswini')->>'instagram_handle' u"))[0].u, '')
+assert.equal((await query("select gym.catalog('tanya')->>'instagram_handle' u"))[0].u, '')
 
 // 7. Structured Indian Diet & Workout Templates + Seeded Head Trainer Wayu + Daily Calorie Log Isolation
 await login(1) // AF staff (Branch 1 only)
@@ -644,13 +647,13 @@ await assert.rejects(db.query('select gym.sync_claim_instagram_run($1, 60)', [cl
 await exec('set role anon')
 for (let i = 1; i <= 30; i++) {
   const phone = `980000${String(i).padStart(4, '0')}`
-  const [r] = await query("select gym.submit_enquiry('tejaswini', $1::jsonb) res", [
+  const [r] = await query("select gym.submit_enquiry('tanya', $1::jsonb) res", [
     JSON.stringify({ full_name: `Trial User ${i}`, phone, goal: 'general' }),
   ])
   assert.deepEqual(r.res, { ok: true })
 }
 await assert.rejects(
-  db.query("select gym.submit_enquiry('tejaswini', $1::jsonb)", [
+  db.query("select gym.submit_enquiry('tanya', $1::jsonb)", [
     JSON.stringify({ full_name: 'Trial Overflow', phone: '9800009999', goal: 'general' }),
   ]),
   /too many trial requests/i,
@@ -680,7 +683,7 @@ await assert.rejects(
 )
 // Staff cannot delete nutrition logs (owner-only delete)
 assert.equal((await query('delete from gym.member_nutrition_logs returning id')).length, 0)
-// Tejaswini owner cannot see All Fitness nutrition logs
+// Tanya Fitness owner cannot see All Fitness nutrition logs
 await login(2)
 assert.equal((await query('select * from gym.member_nutrition_logs')).length, 0)
 

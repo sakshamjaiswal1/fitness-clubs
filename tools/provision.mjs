@@ -17,7 +17,7 @@ for (let page = 1; ; page++) {
 }
 for (const [slug, prefix] of [
   ['all-fitness', 'AF'],
-  ['tejaswini', 'TF'],
+  ['tanya', 'TF'],
 ]) {
   for (const role of ['owner', 'staff']) {
     const login = prefix + '-' + role.toUpperCase() + '-001'

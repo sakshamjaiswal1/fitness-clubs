@@ -1,13 +1,13 @@
--- Removes ONLY rows created by supabase/seeds/tejaswini_demo_6m.sql from the Tejaswini organization.
--- All Fitness and pre-existing Tejaswini rows are untouched. Counters are left as-is (never reused).
+-- Removes ONLY rows created by supabase/seeds/tanya_demo_6m.sql from the Tanya Fitness organization.
+-- All Fitness and pre-existing Tanya Fitness rows are untouched. Counters are left as-is (never reused).
 do $remove$
 declare
   c_tag constant text := 'tf-demo-6m';
   v_org uuid;
   v_audit_floor bigint;
 begin
-  select id into v_org from gym.organizations where slug = 'tejaswini';
-  if v_org is null then raise exception 'Tejaswini organization not found'; end if;
+  select id into v_org from gym.organizations where slug = 'tanya';
+  if v_org is null then raise exception 'Tanya Fitness organization not found'; end if;
   select coalesce(max(id), 0) into v_audit_floor from gym.audit_logs;
 
   delete from gym.leads where organization_id = v_org

@@ -209,14 +209,14 @@ test('QR encoder generates standards-compliant matrices and parses member payloa
 
   // Scannable HTTPS check-in URL works with both native Phone Camera and in-app QR parser
   const passUrl = buildMemberPassQrUrl(
-    'tejaswini',
+    'tanya',
     'TF-0015',
     'da28e150-aaaa-bbbb-cccc-1234567890ab',
     'https://tejaswinifitness.shiftold.in/',
   )
-  assert.equal(passUrl, 'https://tejaswinifitness.shiftold.in/admin/check-in?p=tejaswini:TF-0015:da28e150')
+  assert.equal(passUrl, 'https://tejaswinifitness.shiftold.in/admin/check-in?p=tanya:TF-0015:da28e150')
   assert.deepEqual(parseMemberQrPayload(passUrl, 'https://tejaswinifitness.shiftold.in'), {
-    clubSlug: 'tejaswini',
+    clubSlug: 'tanya',
     code: 'TF-0015',
     idPrefix: 'da28e150',
   })
@@ -224,7 +224,7 @@ test('QR encoder generates standards-compliant matrices and parses member payloa
   assert.equal(parseMemberQrPayload(passUrl, 'https://allfitness.shiftold.in'), null)
   assert.equal(
     parseMemberQrPayload(
-      'https://tejaswinifitness.shiftold.in/pay-upi?p=tejaswini:TF-0015:da28e150',
+      'https://tejaswinifitness.shiftold.in/pay-upi?p=tanya:TF-0015:da28e150',
       'https://tejaswinifitness.shiftold.in',
     ),
     null,
@@ -239,8 +239,8 @@ test('QR encoder generates standards-compliant matrices and parses member payloa
   )
   // Without an HTTP(S) origin (Node / SSR), falls back to CLUBPASS payload
   assert.equal(
-    buildMemberPassQrUrl('tejaswini', 'TF-0015', 'da28e150-aaaa-bbbb-cccc-1234567890ab'),
-    'CLUBPASS:tejaswini:TF-0015:da28e150',
+    buildMemberPassQrUrl('tanya', 'TF-0015', 'da28e150-aaaa-bbbb-cccc-1234567890ab'),
+    'CLUBPASS:tanya:TF-0015:da28e150',
   )
 
   const mat = encodeQrMatrix(payload)
@@ -335,21 +335,21 @@ test('attendanceShift classifies IST morning/evening/late shifts and validates s
 })
 
 test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work for long payloads', () => {
-  assert.equal(isValidUpiId('tejaswini.fitness@upi'), true)
+  assert.equal(isValidUpiId('tanya.fitness@upi'), true)
   assert.equal(isValidUpiId('9355771777@pytes'), true)
   assert.equal(isValidUpiId('javascript:alert(1)'), false)
   assert.equal(isValidUpiId('not-a-vpa'), false)
 
   const input = {
-    upiId: 'tejaswini.fitness@upi',
-    payeeName: 'Tejaswini Fitness',
+    upiId: 'tanya.fitness@upi',
+    payeeName: 'Tanya Fitness',
     amount: 2400,
     note: 'TF-0008 Ananya Joshi Complete 3 months',
     transactionRef: 'TF-0008-FEE',
   }
   const upi = buildUpiDeepLink(input)
   assert(upi.startsWith('upi://pay?'))
-  assert(upi.includes('pa=tejaswini.fitness%40upi'))
+  assert(upi.includes('pa=tanya.fitness%40upi'))
   assert(upi.includes('am=2400.00'))
   assert(upi.includes('cu=INR'))
   assert(upi.includes('tr=TF-0008-FEE'))
@@ -358,17 +358,17 @@ test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work f
   assert(buildPaytmDeepLink(input).startsWith('paytmmp://pay?'))
 
   const payUrl = buildPublicUpiPayUrl({
-    upiId: 'tejaswini.fitness@upi',
-    payeeName: 'Tejaswini Fitness',
+    upiId: 'tanya.fitness@upi',
+    payeeName: 'Tanya Fitness',
     amount: 2400,
     refCode: 'TF-0008-FEE',
     memberName: 'Ananya Joshi',
     memberCode: 'TF-0008',
     planName: 'Complete',
     dueDate: '2026-12-20',
-    baseOrigin: 'https://tejaswini.shiftold.in/',
+    baseOrigin: 'https://tejaswinifitness.shiftold.in/',
   })
-  assert(payUrl.startsWith('https://tejaswini.shiftold.in/pay-upi?'))
+  assert(payUrl.startsWith('https://tejaswinifitness.shiftold.in/pay-upi?'))
   assert(payUrl.includes('am=2400'))
   assert(payUrl.includes('member=Ananya+Joshi'))
   // P0-1: /pay-upi URLs must never embed spoofable pa/pn query parameters
@@ -393,7 +393,7 @@ test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work f
   // Sub-paise amounts (< 0.01) must never emit am=0.00
   const tinyUpi = buildUpiDeepLink({ upiId: 'a@icici', payeeName: 'Gym', amount: 0.001 })
   assert.equal(tinyUpi.includes('am='), false)
-  assert.equal(buildPublicUpiPayUrl({ amount: 0.001, baseOrigin: 'https://tejaswini.shiftold.in' }).includes('am='), false)
+  assert.equal(buildPublicUpiPayUrl({ amount: 0.001, baseOrigin: 'https://tejaswinifitness.shiftold.in' }).includes('am='), false)
   assert(buildUpiDeepLink({ upiId: 'a@icici', payeeName: 'Gym', amount: 499.5 }).includes('am=499.50'))
 
   const svg = generateQrSvg(upi, { sizePx: 220 })
@@ -409,14 +409,14 @@ test('UPI deep links, public /pay-upi URLs, and Versions 1-10 QR matrices work f
 test('pdfWriter produces a standards-compliant PDF 1.4 binary with exact xref offsets', () => {
   const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9])
   const pdf = jpegBytesToPdf(fakeJpeg, 1240, 1754, {
-    title: 'Tejaswini Fitness Fee Bill (Test)',
-    author: 'Tejaswini Fitness',
+    title: 'Tanya Fitness Fee Bill (Test)',
+    author: 'Tanya Fitness',
   })
   const text = new TextDecoder('latin1').decode(pdf)
   assert(text.startsWith('%PDF-1.4\n'))
   assert(text.includes('/Subtype /Image /Width 1240 /Height 1754'))
   assert(text.includes('/Filter /DCTDecode /Length 12'))
-  assert(text.includes('/Title (Tejaswini Fitness Fee Bill \\(Test\\))'))
+  assert(text.includes('/Title (Tanya Fitness Fee Bill \\(Test\\))'))
   assert(text.trimEnd().endsWith('%%EOF'))
 
   // Verify xref table points to actual object headers in the byte stream

@@ -6,8 +6,8 @@
 
 | Change | Source | When it takes effect |
 | --- | --- | --- |
-| Brand identity, services, benefits, gallery content, coaching, default copy and plan features | [All Fitness](../libs/config/src/clients/all-fitness.json) or [Tejaswini](../libs/config/src/clients/tejaswini.json) | Rebuild that brand. Saved designs can override defaults. |
-| Colors and brand assets | [Shared tokens](../libs/theme/src/tokens.css), [All Fitness theme](../libs/theme/src/clients/all-fitness/), [Tejaswini theme](../libs/theme/src/clients/tejaswini/) | Rebuild. Keep token names identical across themes. |
+| Brand identity, services, benefits, gallery content, coaching, default copy and plan features | [All Fitness](../libs/config/src/clients/all-fitness.json) or [Tanya Fitness](../libs/config/src/clients/tanya.json) | Rebuild that brand. Saved designs can override defaults. |
+| Colors and brand assets | [Shared tokens](../libs/theme/src/tokens.css), [All Fitness theme](../libs/theme/src/clients/all-fitness/), [Tanya Fitness theme](../libs/theme/src/clients/tanya/) | Rebuild. Keep token names identical across themes. |
 | Public name, address, phone, Instagram username, active plan prices | Owner Settings → database settings and plans | Refetch catalog, normally by reloading the page. Build-time titles and logos remain separate. |
 | Layout, headlines, intro, photos, optional Instagram reels, motion, chat, logo visibility, section order and opening hours | Owner Website → [editor](../apps/web/src/pages/Website.tsx) | Preview renders the draft. Hosted Publish saves the design for that organization. |
 
